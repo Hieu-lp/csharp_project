@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 
 namespace FlightBooking.DTO;
 
@@ -6,6 +6,9 @@ namespace FlightBooking.DTO;
 // DTO chỉ giữ dữ liệu; kiểm tra nghiệp vụ sẽ đặt ở BUS.
 public class KhachHangDTO
 {
+    [JsonIgnore]
+    public int? DongNguonExcel { get; set; }
+
     // Mã do SQL Server tự tạo vì customer_id là IDENTITY.
     [JsonPropertyName("CustomerId")]
     public int MaKhachHang { get; set; }

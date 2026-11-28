@@ -1,4 +1,4 @@
-# TestPlan — môi trường SQL ghi riêng
+﻿# TestPlan — môi trường SQL ghi riêng
 
 Đích allowlist hiện tại: `FlightBooking_Hieu_ManagementTests`. Đây là môi trường
 nghiệm thu đã được duyệt, không phải điều kiện để chạy ứng dụng thông thường.
@@ -78,3 +78,37 @@ python tests/Shared/sql_test_plan_checks.py
 --check không chạy SQL. Schema nguồn 02/03/08 trong Database hardcode USE
 FlightBookingDB; không chạy trực tiếp lên main hoặc nghĩ `-d` đổi được context.
 Không tự triển khai BOOKING_WEB_REQUEST vào database chính.
+
+## Nghiệm thu profile nhân viên và nhập Excel theo schema Final
+
+Luồng mới tách khỏi database/runners 86 cột ở trên. Đích duy nhất là
+`FlightBooking_FinalAcceptance_ManagementTests`, 12 bảng, 89 cột, 79 ràng buộc,
+25 index; chưa seed và chưa có writer. Không dùng/reset database test cũ.
+
+- `08_CreateFinalAcceptance.sql`: bản schema từ Final/01 + Final/07, chỉ tạo mới,
+  từ chối nếu đã tồn tại; không có dữ liệu nghiệp vụ hay cấp quyền.
+- `09_ProposedFinalAcceptanceWriter.sql`: CHƯA chạy. Chỉ review/cấp quyền sau khi
+  có tài khoản Windows riêng được duyệt. Cho SELECT/INSERT/UPDATE/DELETE trong
+  database nghiệm thu, VIEW DEFINITION và VIEW SERVER PERFORMANCE STATE để kiểm
+  exclusive_use. Không cấp quyền hoặc tạo user trong Final/main/test cũ.
+- `tests/Shared/FinalAcceptancePreflight.sql`: giữ đủ 16 gate của profile gốc,
+  kiểm đúng 89 cột/hai CHECK nhân viên mới, từ chối sysadmin và impersonation;
+  writer không được truy cập Final. Không nới guard gốc.
+- `--final-acceptance-write`: chỉ thêm/sửa fixture ACC- mới, giữ chúng để đối chiếu;
+  GUI → BUS → DAO, đọc SQL riêng, mở lại form; kiểm mixed file và rollback khi
+  trùng dữ liệu SQL. Không DELETE/reset/seed/schema trong runner.
+- `--import-preview-only`: chỉ kiểm parser XLS, không kết nối SQL, không thay thế
+  bằng chứng nhập thành công/rollback SQL.
+
+Sau khi writer thật đã có và được audit, chạy process bằng đúng Windows writer:
+
+```powershell
+$env:FLIGHTBOOKING_FINAL_ACCEPTANCE_CONNECTION = 'Server=.;Database=FlightBooking_FinalAcceptance_ManagementTests;Integrated Security=True;Encrypt=True;TrustServerCertificate=True'
+$env:FLIGHTBOOKING_EXPECTED_TEST_SERVER = 'RnR-LAPTOP'
+$env:FLIGHTBOOKING_SQL_WRITE_APPROVAL = 'APPROVE_FINAL_ACCEPTANCE_WRITES'
+# Dùng DLL Debug mới build trong thư mục writer đọc được; không dùng SQL admin.
+dotnet PATH_TO_CURRENT_DEBUG_BUILD/FlightBooking.WinFormsChecks.dll --final-acceptance-write
+```
+
+Build Release hiện thất bại tại SixLabors.ImageSharp 3.2.1 trong FlightBooking.BUS
+vì thiếu license. Không tắt kiểm license hoặc tự nhận EULA để làm build qua.

@@ -56,19 +56,37 @@ internal static class StatsLayoutChecks
             }
         }
         Totals();
+        var type = Doc<ComboBox>(form, "loaiThongKe");
+        for (int dimension = 1; dimension <= 4; dimension++)
+        {
+            type.SelectedIndex = dimension; Application.DoEvents(); Totals();
+            check(bar.TieuDe.Contains(type.Text.ToLowerInvariant()) && pie.TieuDe.Contains(type.Text.ToLowerInvariant()), "both chart titles follow selected dimension " + type.Text);
+            var data = Doc<ThongKeDoanhThuDTO>(form, "duLieu");
+            var groups = dimension == 1 ? data.TheoKhachHang : dimension == 2 ? data.TheoNhanVien : dimension == 3 ? data.TheoChuyenBay : data.TheoHangVe;
+            check(Doc<List<DiemBieuDoDTO>>(bar, "duLieu").Count == groups.Select(x => (x.Ma, x.Ten)).Distinct().Count(), "bar retains every distinct group " + type.Text);
+        }
+        type.SelectedIndex = 0;
         Doc<ComboBox>(form,"kyCot").SelectedIndex=1;Totals();
         Doc<CheckBox>(form,"locNam").Checked=true;Doc<NumericUpDown>(form,"nam").Value=2025;
         ((Button)All(form).Single(x=>x is Button&&x.Text=="Tải số liệu")).PerformClick();await Wait();Totals();
         check(Doc<BoLocThongKeDTO>(form,"boLocDaTai").Nam==2025 && tables["Theo tháng"].Items.Cast<ListViewItem>().Where(x=>x.Text!="TỔNG").All(x=>x.Text=="2025"),"common reload applies selected year to tables and charts");
         using(var sum=new SqlCommand("SELECT COALESCE(SUM(total_amount),0) FROM dbo.INVOICE WHERE status='PAID' AND YEAR(invoice_date)=2025",sql))
             check((decimal)sum.ExecuteScalar()! == Doc<ThongKeDoanhThuDTO>(form,"duLieu").DoanhThuDaThu,"filtered KPI matches independent invoice SQL");
+        Doc<ComboBox>(form, "thang").SelectedIndex = 11;
+        ((Button)All(form).Single(x=>x is Button&&x.Text=="Tải số liệu")).PerformClick(); await Wait(); Totals();
+        using (var yearly = new SqlCommand("SELECT COALESCE(SUM(total_amount),0) FROM INVOICE WHERE status='PAID' AND YEAR(invoice_date)=2025", sql))
+            check(Doc<Label>(form, "tongNam").Text.Contains(((decimal)yearly.ExecuteScalar()!).ToString("N2")), "annual KPI stays full-year while filtering one month");
         scroll.ScrollControlIntoView(tabs);Application.DoEvents();
         check(tabs.Height>=280 && tables["Theo tháng"].ClientSize.Height>=180,"scrolling preserves a usable table/list area");
         if(Environment.GetEnvironmentVariable("FLIGHTBOOKING_STATS_EVIDENCE") is string folder && folder.Length>0)
         {
             Directory.CreateDirectory(folder);scroll.AutoScrollPosition=Point.Empty;Application.DoEvents();
             using var image=new Bitmap(form.Width,form.Height);form.DrawToBitmap(image,new Rectangle(0,0,form.Width,form.Height));image.Save(Path.Combine(folder,"statistics-layout.png"));
-            scroll.ScrollControlIntoView(tabs);Application.DoEvents();form.DrawToBitmap(image,new Rectangle(0,0,form.Width,form.Height));image.Save(Path.Combine(folder,"statistics-tables.png"));
+            Doc<ComboBox>(form, "thang").SelectedIndex = 11;
+        ((Button)All(form).Single(x=>x is Button&&x.Text=="Tải số liệu")).PerformClick(); await Wait(); Totals();
+        using (var yearly = new SqlCommand("SELECT COALESCE(SUM(total_amount),0) FROM INVOICE WHERE status='PAID' AND YEAR(invoice_date)=2025", sql))
+            check(Doc<Label>(form, "tongNam").Text.Contains(((decimal)yearly.ExecuteScalar()!).ToString("N2")), "annual KPI stays full-year while filtering one month");
+        scroll.ScrollControlIntoView(tabs);Application.DoEvents();form.DrawToBitmap(image,new Rectangle(0,0,form.Width,form.Height));image.Save(Path.Combine(folder,"statistics-tables.png"));
         }
         host.Controls.Remove(form);
     }

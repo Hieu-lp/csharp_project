@@ -6,8 +6,7 @@ namespace FlightBooking.WinForms;
 
 /// <summary>
 /// Màn hình quản lý hóa đơn theo kiến trúc Master - Detail (Cha - Con) bằng 2 ListView.
-/// ListView trên: Danh sách hóa đơn (Master).
-/// ListView dưới: Danh sách chi tiết vé thuộc hóa đơn được chọn (Detail).
+/// Danh sách bên trái; chi tiết và vé thuộc hóa đơn ở bên phải.
 /// </summary>
 public sealed class QuanLyHoaDonForm : Form
 {
@@ -32,14 +31,10 @@ public sealed class QuanLyHoaDonForm : Form
     // Detail: Danh sách chi tiết vé
     private readonly ListView danhSachChiTiet = GiaoDien.TaoDanhSach();
 
-    // Các nhãn tóm tắt thông tin hóa đơn đang chọn
-    private readonly Label lblThongTinChon = new()
-    {
-        AutoSize = true,
-        Font = new Font("Segoe UI", 10F, FontStyle.Bold),
-        ForeColor = GiaoDien.MauChinh,
-        Text = "Chưa chọn hóa đơn nào."
-    };
+    private readonly Label lblThongTinChon = new() { AutoSize = true, Text = "Chọn một bản ghi để xem chi tiết", ForeColor = GiaoDien.MauChuPhu, Margin = new Padding(0, 6, 0, 8) };
+    private readonly Panel cuonChiTietHoaDon = new() { Dock = DockStyle.Fill, AutoScroll = true };
+    private readonly Dictionary<string, Label> thongTinHoaDon = new();
+    private readonly TableLayoutPanel bangThongTin = new() { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2, Margin = Padding.Empty };
 
     private readonly Label thongBao = new()
     {
@@ -48,9 +43,9 @@ public sealed class QuanLyHoaDonForm : Form
     };
 
     // Các nút thao tác nghiệp vụ
-    private readonly Button nutThanhToan = TaoNut("Xác nhận thanh toán (PAID)", chinh: true);
+    private readonly Button nutThanhToan = TaoNut("Thanh toán (PAID)", chinh: true);
     private readonly Button nutHuyHoaDon = TaoNut("Hủy hóa đơn", canhBao: true);
-    private readonly Button nutXuatPDF = TaoNut("Xuất hóa đơn PDF");
+    private readonly Button nutXuatPDF = TaoNut("Xuất PDF");
     private readonly Button nutXuatExcel = TaoNut("Xuất DS Excel");
 
     public QuanLyHoaDonForm()
@@ -72,98 +67,96 @@ public sealed class QuanLyHoaDonForm : Form
 
         FormClosing += (_, suKien) => suKien.Cancel = !CoTheRoiTrang();
         Load += (_, _) => TaiDanhSach();
-        SizeChanged += (_, _) => lblThongTinChon.MaximumSize = new Size(Math.Max(200, ClientSize.Width - 40), 0);
+
     }
 
     private void TaoBoCuc()
     {
-        var khungChinh = new TableLayoutPanel
+        var khung = new TableLayoutPanel { Name = "KhungHoaDon", Dock = DockStyle.Fill, Padding = new Padding(18), ColumnCount = 1, RowCount = 4 };
+        khung.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        khung.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        khung.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        khung.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        khung.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        khung.Controls.Add(new Label { AutoSize = true, Text = "QUẢN LÝ HÓA ĐƠN & THANH TOÁN", Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 0, 0, 10) }, 0, 0);
+
+        var boLoc = new FlowLayoutPanel { Name = "BoLocHoaDon", Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = Padding.Empty };
+        Control timNhanh = TaoVungTimKiem(); timNhanh.Dock = DockStyle.None; timNhanh.Margin = Padding.Empty;
+        var nangCao = new CheckBox { Name = "MoLocHoaDon", Text = "Tìm kiếm nâng cao", AutoSize = true, Margin = new Padding(0, 6, 0, 0) };
+        locNangCao.Dock = DockStyle.None; locNangCao.Visible = false;
+        boLoc.Controls.AddRange([timNhanh, nangCao, locNangCao]);
+        // Hàng AutoSize chỉ nhận chiều cao thực tế của các control đang hiện.
+        void CanBoLoc()
         {
-            Dock = DockStyle.Fill,
-            Padding = new Padding(18),
-            ColumnCount = 1,
-            RowCount = 7
-        };
-        khungChinh.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            int rong = Math.Max(280, khung.ClientSize.Width - khung.Padding.Horizontal);
+            timNhanh.Width = rong; timNhanh.Height = timNhanh.GetPreferredSize(new Size(rong, 0)).Height;
+            locNangCao.Width = rong;
+            if (nangCao.Checked) locNangCao.Height = locNangCao.GetPreferredSize(new Size(rong, 0)).Height;
+            boLoc.MaximumSize = new Size(rong, 0);
+        }
+        nangCao.CheckedChanged += (_, _) => { locNangCao.Visible = nangCao.Checked; CanBoLoc(); };
+        khung.SizeChanged += (_, _) => CanBoLoc();
+        khung.Controls.Add(boLoc, 0, 1);
 
-        // Rows
-        khungChinh.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // 0: Tiêu đề
-        khungChinh.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // 1: Vùng tìm kiếm
-        khungChinh.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // 2: Label danh sách hóa đơn + nút
-        khungChinh.RowStyles.Add(new RowStyle(SizeType.Percent, 55)); // 3: ListView Master (Hóa đơn)
-        khungChinh.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // 4: Vùng thao tác & nhãn chi tiết
-        khungChinh.RowStyles.Add(new RowStyle(SizeType.Percent, 45)); // 5: ListView Detail (Chi tiết vé)
-        khungChinh.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // 6: Thông báo trạng thái
-
-        var tieuDe = new Label
+        var chia = new SplitContainer { Name = "ChiaHoaDon", Dock = DockStyle.Fill, Margin = new Padding(0, 10, 0, 0), SplitterWidth = 8, Size = new Size(1200, 600), SplitterDistance = 480 };
+        chia.Panel1.Controls.Add(danhSachHoaDon);
+        var cuonPhai = cuonChiTietHoaDon;
+        var phai = new TableLayoutPanel { Name = "NoiDungHoaDon", Dock = DockStyle.Top, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
+        phai.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        phai.RowStyles.Add(new RowStyle(SizeType.AutoSize)); phai.RowStyles.Add(new RowStyle(SizeType.AutoSize)); phai.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        Control thongTin = TaoKhungThongTin(); phai.Controls.Add(thongTin, 0, 0);
+        var nut = new FlowLayoutPanel { Name = "NutHoaDon", Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Margin = new Padding(0, 8, 0, 8) };
+        nut.Controls.AddRange([nutThanhToan, nutHuyHoaDon, nutXuatPDF]); phai.Controls.Add(nut, 0, 1);
+        phai.Controls.Add(danhSachChiTiet, 0, 2);
+        cuonPhai.Controls.Add(phai); chia.Panel2.Controls.Add(cuonPhai);
+        bool dangCanChiTiet = false;
+        void CanChiTiet()
         {
-            AutoSize = true,
-            Text = "QUẢN LÝ HÓA ĐƠN & THANH TOÁN (MASTER - DETAIL)",
-            Font = new Font(Font, FontStyle.Bold),
-            Margin = new Padding(3, 0, 3, 12)
-        };
-        khungChinh.Controls.Add(tieuDe, 0, 0);
-        var vungTim = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, RowCount = 2 };
-        vungTim.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        vungTim.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        vungTim.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        vungTim.Controls.Add(TaoVungTimKiem(), 0, 0);
-        var nutNangCao = new CheckBox { Text = "Tìm kiếm nâng cao", AutoSize = true };
-        var khungNangCao = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, RowCount = 2 };
-        khungNangCao.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        locNangCao.Visible = false;
-        nutNangCao.CheckedChanged += (_, _) => locNangCao.Visible = nutNangCao.Checked;
-        khungNangCao.Controls.AddRange([nutNangCao, locNangCao]);
-        vungTim.Controls.Add(khungNangCao, 0, 1);
-        khungChinh.Controls.Add(vungTim, 0, 1);
+            if (dangCanChiTiet) return; dangCanChiTiet = true;
+            try
+            {
+            int rong = Math.Max(260, cuonPhai.ClientSize.Width - SystemInformation.VerticalScrollBarWidth);
+            foreach (Label giaTri in thongTinHoaDon.Values) giaTri.MaximumSize = new Size(Math.Max(120, rong - 168), 0);
+            lblThongTinChon.MaximumSize = new Size(Math.Max(120, rong - 24), 0);
+            if (hoaDonDangChon != null)
+            {
+                string email = hoaDonDangChon.EmailKhachHang;
+                int at = email.IndexOf('@');
+                if (at > 0 && TextRenderer.MeasureText(email, thongTinHoaDon["Email"].Font).Width > thongTinHoaDon["Email"].MaximumSize.Width)
+                    email = email.Insert(at + 1, "\n");
+                if (thongTinHoaDon["Email"].Text != email) thongTinHoaDon["Email"].Text = email;
+            }
+            bangThongTin.PerformLayout(); thongTin.PerformLayout();
+            phai.Height = Math.Max(cuonPhai.ClientSize.Height, thongTin.GetPreferredSize(new Size(rong, 0)).Height + nut.GetPreferredSize(new Size(rong, 0)).Height + nut.Margin.Vertical + 100);
+            cuonPhai.AutoScrollMinSize = new Size(0, phai.Height);
+            }
+            finally { dangCanChiTiet = false; }
+        }
+        cuonPhai.SizeChanged += (_, _) => CanChiTiet();
+        bangThongTin.Layout += (_, _) => CanChiTiet();
+        khung.Controls.Add(chia, 0, 2);
+        thongBao.Margin = new Padding(0, 6, 0, 0); khung.Controls.Add(thongBao, 0, 3);
+        Controls.Add(khung); CanBoLoc(); CanChiTiet(); BoChonHoaDon();
+    }
 
-        var thanhMaster = new FlowLayoutPanel
+    private Control TaoKhungThongTin()
+    {
+        var khung = new GroupBox { Name = "ChiTietHoaDon", Text = "CHI TIẾT HÓA ĐƠN", Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Color.White, ForeColor = GiaoDien.MauChu, Padding = new Padding(10, 6, 10, 6), Margin = Padding.Empty };
+        var noiDung = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, Margin = Padding.Empty };
+        noiDung.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        noiDung.RowCount = 2; noiDung.RowStyles.Add(new RowStyle(SizeType.AutoSize)); noiDung.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        lblThongTinChon.VisibleChanged += (_, _) => noiDung.RowStyles[0] = new RowStyle(lblThongTinChon.Visible ? SizeType.AutoSize : SizeType.Absolute, 0);
+        bangThongTin.VisibleChanged += (_, _) => noiDung.RowStyles[1] = new RowStyle(bangThongTin.Visible ? SizeType.AutoSize : SizeType.Absolute, 0);
+        noiDung.Controls.Add(lblThongTinChon, 0, 0); noiDung.Controls.Add(bangThongTin, 0, 1);
+        bangThongTin.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140)); bangThongTin.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        foreach (var (key, ten) in new[] { ("Ma", "HĐ / Booking"), ("Ngay", "Ngày lập"), ("Khach", "Khách đặt"), ("DienThoai", "Điện thoại"), ("Email", "Email"), ("TamTinh", "Tạm tính"), ("GiamThue", "Giảm / Thuế"), ("TongTien", "Tổng tiền"), ("TrangThai", "Trạng thái"), ("NhanVien", "Nhân viên") })
         {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            WrapContents = false,
-            Margin = new Padding(0, 4, 0, 6)
-        };
-        thanhMaster.Controls.Add(new Label
-        {
-            Text = "DANH SÁCH HÓA ĐƠN (Bấm vào dòng để xem chi tiết các vé bên dưới):",
-            AutoSize = true,
-            Font = new Font(Font, FontStyle.Bold),
-            Margin = new Padding(0, 4, 0, 0)
-        });
-        khungChinh.Controls.Add(thanhMaster, 0, 2);
-        khungChinh.Controls.Add(danhSachHoaDon, 0, 3);
-
-        var vungThaoTacDetail = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            ColumnCount = 1,
-            RowCount = 2,
-            Margin = new Padding(0, 8, 0, 4)
-        };
-        vungThaoTacDetail.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-
-        vungThaoTacDetail.Controls.Add(lblThongTinChon, 0, 0);
-
-        var vungNut = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = true,
-            Margin = Padding.Empty
-        };
-        vungNut.Controls.Add(nutHuyHoaDon);
-        vungNut.Controls.Add(nutThanhToan);
-        vungNut.Controls.Add(nutXuatPDF);
-        vungThaoTacDetail.Controls.Add(vungNut, 0, 1);
-
-        khungChinh.Controls.Add(vungThaoTacDetail, 0, 4);
-        khungChinh.Controls.Add(danhSachChiTiet, 0, 5);
-        khungChinh.Controls.Add(thongBao, 0, 6);
-
-        Controls.Add(khungChinh);
+            int row = bangThongTin.RowCount++; bangThongTin.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            bangThongTin.Controls.Add(new Label { Text = ten, AutoSize = true, Anchor = AnchorStyles.Top | AnchorStyles.Left, ForeColor = GiaoDien.MauChuPhu, Font = new Font(Font, FontStyle.Regular), Margin = new Padding(0, 2, 8, 2) }, 0, row);
+            var giaTri = new Label { Name = "HoaDon_" + key, AutoSize = true, Anchor = AnchorStyles.Left | AnchorStyles.Right, MaximumSize = new Size(400, 0), Font = new Font(Font, key is "TongTien" or "TrangThai" ? FontStyle.Bold : FontStyle.Regular), ForeColor = GiaoDien.MauChu, Margin = new Padding(0, 2, 0, 2), UseMnemonic = false };
+            thongTinHoaDon.Add(key, giaTri); bangThongTin.Controls.Add(giaTri, 1, row);
+        }
+        khung.Controls.Add(noiDung); return khung;
     }
 
     private Control TaoVungTimKiem()
@@ -172,6 +165,7 @@ public sealed class QuanLyHoaDonForm : Form
         {
             Dock = DockStyle.Fill,
             AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             WrapContents = true,
             Margin = new Padding(0, 0, 0, 10)
         };
@@ -183,7 +177,7 @@ public sealed class QuanLyHoaDonForm : Form
             Margin = new Padding(3, 9, 8, 3)
         });
 
-        oTimKiem.Width = 320;
+        oTimKiem.Width = 180;
         oTimKiem.PlaceholderText = "Mã hóa đơn, mã đặt vé, khách hàng, SĐT...";
         vung.Controls.Add(oTimKiem);
 
@@ -193,7 +187,7 @@ public sealed class QuanLyHoaDonForm : Form
             Text = "Trạng thái:",
             Margin = new Padding(12, 9, 8, 3)
         });
-        cboTrangThai.Width = 220;
+        cboTrangThai.Width = 160;
         vung.Controls.Add(cboTrangThai);
 
         vung.Controls.Add(nutTimKiem);
@@ -204,18 +198,8 @@ public sealed class QuanLyHoaDonForm : Form
 
     private void TaoCotDanhSach()
     {
-        // 1. Cột Master (Hóa đơn)
-        ThemCot(danhSachHoaDon, "MaHoaDon", "Mã HĐ", 8);
-        ThemCot(danhSachHoaDon, "MaDatVe", "Mã Đặt Vé", 10);
-        ThemCot(danhSachHoaDon, "KhachHang", "Khách hàng", 17);
-        ThemCot(danhSachHoaDon, "DienThoai", "Điện thoại", 12);
-        ThemCot(danhSachHoaDon, "NhanVien", "Nhân viên / WEB", 15);
-        ThemCot(danhSachHoaDon, "TamTinh", "Tạm tính (VNĐ)", 12);
-        ThemCot(danhSachHoaDon, "TienGiam", "Giảm giá", 10);
-        ThemCot(danhSachHoaDon, "Thue", "Thuế", 10);
-        ThemCot(danhSachHoaDon, "TongTien", "Tổng cộng (VNĐ)", 13);
-        ThemCot(danhSachHoaDon, "TrangThai", "Trạng thái", 12);
-        ThemCot(danhSachHoaDon, "NgayHoaDon", "Ngày lập HĐ", 14);
+        foreach (var (key, label) in new[] { ("MaHoaDon", "Mã HĐ"), ("MaDatVe", "Booking"), ("TamTinh", "Tạm tính (VND)"), ("TongTien", "Tổng tiền (VND)"), ("NgayHoaDon", "Ngày lập"), ("KhachHang", "Khách đặt"), ("DienThoai", "Điện thoại"), ("TrangThai", "Trạng thái") })
+            ThemCot(danhSachHoaDon, key, label, 12);
 
         // 2. Cột Detail (Chi tiết vé trong hóa đơn)
         ThemCot(danhSachChiTiet, "MaCT", "Mã CTHĐ", 8);
@@ -274,8 +258,9 @@ public sealed class QuanLyHoaDonForm : Form
         {
             thongBao.ForeColor = GiaoDien.MauChuPhu;
             thongBao.Text = "Đang tải danh sách hóa đơn...";
+            danhSachGoc = new ArrayList(); HienThiDanhSachHoaDon(danhSachGoc);
             danhSachGoc = bus.DocDSHoaDon();
-            HienThiDanhSachHoaDon(danhSachGoc);
+            ThucHienTimKiem();
             thongBao.Text = $"Đã tải {danhSachGoc.Count} hóa đơn.";
         }
         catch (Exception ex)
@@ -323,23 +308,11 @@ public sealed class QuanLyHoaDonForm : Form
 
                 var dong = new ListViewItem(hd.MaHoaDon.ToString());
                 dong.SubItems.Add(hd.MaDatVe.ToString());
-                dong.SubItems.Add(hd.TenKhachHang);
-                dong.SubItems.Add(hd.DienThoaiKhachHang);
-                dong.SubItems.Add(hd.TenNhanVien);
                 dong.SubItems.Add(hd.TongTienGoc.ToString("N2"));
-                dong.SubItems.Add(hd.TienGiam.ToString("N2"));
-                dong.SubItems.Add(hd.TienThue.ToString("N2"));
                 dong.SubItems.Add(hd.TongTien.ToString("N2"));
-
-                string tt = hd.TrangThai switch
-                {
-                    "PAID" => "Đã thanh toán",
-                    "UNPAID" => "Chờ thanh toán",
-                    "CANCELLED" => "Đã hủy",
-                    _ => hd.TrangThai
-                };
-                dong.SubItems.Add(tt);
                 dong.SubItems.Add(hd.NgayHoaDon.ToString("dd/MM/yyyy HH:mm"));
+                dong.SubItems.Add(hd.TenKhachHang); dong.SubItems.Add(hd.DienThoaiKhachHang);
+                dong.SubItems.Add(hd.TrangThai switch { "PAID" => "Đã thanh toán", "UNPAID" => "Chờ thanh toán", "CANCELLED" => "Đã hủy", _ => hd.TrangThai });
 
                 if (hd.TrangThai == "PAID")
                     dong.ForeColor = Color.DarkGreen;
@@ -360,30 +333,34 @@ public sealed class QuanLyHoaDonForm : Form
 
     private void ChonHoaDon(HoaDonDTO hd)
     {
-        hoaDonDangChon = hd;
-        string tt = hd.TrangThai switch
-        {
-            "PAID" => "ĐÃ THANH TOÁN",
-            "UNPAID" => "CHỜ THANH TOÁN (UNPAID)",
-            "CANCELLED" => "ĐÃ HỦY",
-            _ => hd.TrangThai
-        };
+        if (hd.MaHoaDon <= 0) { BoChonHoaDon(); return; }
+        HienThiThongTinHoaDon(hd);
+        danhSachChiTiet.Items.Clear(); TaiChiTietHoaDon(hd.MaHoaDon);
+    }
 
-        lblThongTinChon.Text = $"Hóa đơn #{hd.MaHoaDon} · Khách: {hd.TenKhachHang} ({hd.DienThoaiKhachHang}) · Tổng tiền: {hd.TongTien:N2} VNĐ · [{tt}]";
-        lblThongTinChon.ForeColor = hd.TrangThai == "PAID" ? Color.DarkGreen : hd.TrangThai == "UNPAID" ? GiaoDien.MauChinh : GiaoDien.MauLoi;
-
-        nutThanhToan.Enabled = hd.TrangThai == "UNPAID";
-        nutHuyHoaDon.Enabled = hd.TrangThai == "UNPAID";
-        nutXuatPDF.Enabled = true;
-
-        TaiChiTietHoaDon(hd.MaHoaDon);
-        lblThongTinChon.Text += " · NV: " + hd.TenNhanVien;
+    private void HienThiThongTinHoaDon(HoaDonDTO hd)
+    {
+        cuonChiTietHoaDon.AutoScrollPosition = Point.Empty;
+        hoaDonDangChon = hd; lblThongTinChon.Visible = false; bangThongTin.Visible = true;
+        thongTinHoaDon["Ma"].Text = $"#{hd.MaHoaDon} / #{hd.MaDatVe}";
+        thongTinHoaDon["Ngay"].Text = hd.NgayHoaDon.ToString("dd/MM/yyyy HH:mm");
+        thongTinHoaDon["Khach"].Text = hd.TenKhachHang;
+        thongTinHoaDon["DienThoai"].Text = hd.DienThoaiKhachHang;
+        thongTinHoaDon["Email"].Text = hd.EmailKhachHang;
+        thongTinHoaDon["TamTinh"].Text = $"{hd.TongTienGoc:N2} VND";
+        thongTinHoaDon["GiamThue"].Text = $"{hd.TienGiam:N2} / {hd.TienThue:N2} VND";
+        thongTinHoaDon["TongTien"].Text = $"{hd.TongTien:N2} VND";
+        thongTinHoaDon["TrangThai"].Text = hd.TrangThai switch { "PAID" => "Đã thanh toán (PAID)", "UNPAID" => "Chờ thanh toán (UNPAID)", "CANCELLED" => "Đã hủy (CANCELLED)", _ => hd.TrangThai };
+        thongTinHoaDon["TrangThai"].ForeColor = hd.TrangThai == "PAID" ? Color.DarkGreen : hd.TrangThai == "CANCELLED" ? GiaoDien.MauLoi : GiaoDien.MauChu;
+        thongTinHoaDon["NhanVien"].Text = string.IsNullOrWhiteSpace(hd.TenNhanVien) ? (hd.MaNhanVien.HasValue ? "#" + hd.MaNhanVien : "Chưa có thông tin") : hd.TenNhanVien;
+        nutThanhToan.Enabled = hd.TrangThai == "UNPAID"; nutHuyHoaDon.Enabled = hd.TrangThai == "UNPAID"; nutXuatPDF.Enabled = true;
     }
 
     private void BoChonHoaDon()
     {
-        hoaDonDangChon = null;
-        lblThongTinChon.Text = "Chưa chọn hóa đơn nào. (Chọn một hóa đơn ở danh sách trên để xem chi tiết vé)";
+        hoaDonDangChon = null; cuonChiTietHoaDon.AutoScrollPosition = Point.Empty;
+        lblThongTinChon.Text = "Chọn một bản ghi để xem chi tiết"; lblThongTinChon.Visible = true;
+        bangThongTin.Visible = false; foreach (Label value in thongTinHoaDon.Values) value.Text = "";
         lblThongTinChon.ForeColor = GiaoDien.MauChuPhu;
         nutThanhToan.Enabled = false;
         nutHuyHoaDon.Enabled = false;
@@ -423,6 +400,7 @@ public sealed class QuanLyHoaDonForm : Form
         {
             thongBao.ForeColor = GiaoDien.MauLoi;
             thongBao.Text = $"Lỗi tải chi tiết hóa đơn #{maHoaDon}: {ex.Message}";
+            nutThanhToan.Enabled = nutHuyHoaDon.Enabled = nutXuatPDF.Enabled = false;
         }
         finally
         {

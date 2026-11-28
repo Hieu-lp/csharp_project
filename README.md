@@ -1,4 +1,4 @@
-# BookingFlight — Quản lý bán vé máy bay
+﻿# BookingFlight — Quản lý bán vé máy bay
 
 Đồ án C# .NET 10 dùng WinForms, ASP.NET Core Razor Pages và SQL Server.
 Kiến trúc **GUI → BUS → DAO**, DTO truyền dữ liệu giữa các lớp; DAO dùng
@@ -70,6 +70,7 @@ một transaction; file đầu ra có khóa tra cứu demo riêng, chỉ giữ l
 ```powershell
 New-Item -ItemType Directory -Path tmp -Force | Out-Null
 sqlcmd -S . -E -C -d FlightBooking_Final -b -l 15 -t 120 -i Database/Final/02_SeedDemo.sql -v EXPECTED_SERVER="YOUR_VERIFIED_SERVER_NAME" SEED_APPROVAL="APPROVE_SEED_FLIGHTBOOKING_FINAL_DEMO" SEED_PROFILE="DEMO_15_50_15_15_43_129_81_141" -o tmp/final-demo-lookup.private.txt
+sqlcmd -S . -E -C -d FlightBooking_Final -b -i Database/Final/07_EmployeeProfile.sql
 sqlcmd -S . -E -C -d FlightBooking_Final -b -i Database/Final/03_Verify_ReadOnly.sql -v EXPECTED_SERVER="YOUR_VERIFIED_SERVER_NAME"
 ```
 
@@ -285,3 +286,18 @@ MyConnection/Open, namespace và tên project giữ nguyên. Public API nghiệp
 giữ hợp đồng HTTP/JSON và schema. Các module quản lý đã có trên develop được bảo toàn;
 đã tích hợp thanh toán/thống kê/XLS/PDF của Quân trên nhánh final-integration-fix. Bảng tham số, báo cáo cuối kỳ W7 và
 các kiểm thử thủ công còn thiếu vẫn cần nhóm hoàn tất.
+
+## Cập nhật màn hình quản trị
+
+Chạy bổ sung `Database/Final/07_EmployeeProfile.sql` cho database Final đang có (không chạy lại seed).
+Script chạy lại an toàn, chỉ thêm EMPLOYEE.salary decimal(18,2) NULL (>=0),
+address nvarchar(255) NULL và gender nvarchar(10) NULL (Nam/Nu/Khác).
+Nhân viên cũ giữ NULL; ô “Đã có thông tin lương” phân biệt chưa biết với lương bằng 0.
+Cập nhật ba thuộc tính này vào ERD; các khóa và quan hệ giữ nguyên.
+
+Vé: chọn chuyến trước; “Hiện tất cả” chủ động mở toàn bộ vé. Tìm/lọc/tải lại/xuất giữ phạm vi.
+Hạng vé: chọn loại ở danh sách tổng hợp, chọn bản ghi giá theo chuyến ở bảng dưới để sửa.
+Doanh thu hạng vé/chuyến là PAID toàn thời gian theo ngày lập hóa đơn, giá lịch sử;
+thống kê có bộ lọc kỳ riêng và tổng doanh thu cả năm ở góc phải.
+Khách hàng hiển thị lịch sử đặt vé của khách đặt, tách tên hành khách thực tế.
+Hóa đơn: danh sách trái, chi tiết và vé phải; kéo vạch chia để đọc thêm cột.

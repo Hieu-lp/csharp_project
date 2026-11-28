@@ -1,4 +1,4 @@
-using System.Data;
+﻿using System.Data;
 using FlightBooking.DTO;
 using Microsoft.Data.SqlClient;
 
@@ -223,7 +223,8 @@ public sealed class DuLieuQuanLy
 
     private const string FlightSelect = """
         SELECT f.flight_id,f.departure_airport_id,f.arrival_airport_id,a.city,z.city,a.airport_name,z.airport_name,
-        f.departure_date,f.departure_time,f.arrival_date,f.arrival_time,f.total_seats,f.seats_available,f.status,f.tickets_sold,f.total_revenue
+        f.departure_date,f.departure_time,f.arrival_date,f.arrival_time,f.total_seats,f.seats_available,f.status,f.tickets_sold,
+        COALESCE((SELECT SUM(i.total_amount) FROM dbo.BOOKING b JOIN dbo.INVOICE i ON i.booking_id=b.booking_id WHERE b.flight_id=f.flight_id AND i.status='PAID'),0)
         FROM dbo.FLIGHT f
         """;
     private const string Joins = " JOIN dbo.AIRPORT a ON a.airport_id=f.departure_airport_id JOIN dbo.AIRPORT z ON z.airport_id=f.arrival_airport_id ";

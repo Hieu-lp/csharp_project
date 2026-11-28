@@ -18,6 +18,7 @@ public class CheckoutModel : PageModel
     [BindProperty] public string DraftId { get; set; } = "";
     public BaoGiaHanhTrinhDTO? Quote { get; private set; }
     public string? Error { get; private set; }
+    public IReadOnlyList<SoDoGheDTO> SeatMaps { get; private set; } = [];
     public string? DiscountMessage { get; private set; }
     public DateOnly Today => nghiepVu.HomNay;
     public DateOnly LatestBirthDate => DatVeBUS.NgaySinhKhachDatToiDa(Today);
@@ -40,7 +41,7 @@ public class CheckoutModel : PageModel
             banNhap.Luu(HttpContext.Session);
             Quote = nghiepVu.TinhGiaHanhTrinh(Input);
             Input.ExpectedTotal = Quote.TongTien;
-            if(Input.Seats==null) XemGheTuDong();
+            TaiSoDoGhe();
             if (banNhap.AppliedDiscountState != TrangThaiGiamGia(Input, Quote)) banNhap.AppliedDiscountState = null;
             banNhap.Luu(HttpContext.Session);
         }
@@ -77,10 +78,9 @@ public class CheckoutModel : PageModel
             if (banNhap is null || ChuoiHanhTrinh(Input) != ChuoiHanhTrinh(banNhap.Request) || Input.Passengers is null || Input.Passengers.Count != banNhap.Request.Quantity)
                 throw new LoiDatVe("Biểu mẫu đã hết phiên hoặc số hành khách/hành trình không khớp. Hãy chọn chuyến lại.");
             if (banNhap.CompletedBookingId is int maDaDat) return RedirectToPage("Details", new { id = maDaDat });
-            // Ghế WEB lấy từ bản nháp đã hiển thị, không tin hidden input của client.
-            Input.Seats=banNhap.Request.Seats;Input.ReturnSeats=banNhap.Request.ReturnSeats;
-            if(action=="book" && (Input.Seats?.Count!=Input.Quantity || (Input.TripType=="RoundTrip" && Input.ReturnSeats?.Count!=Input.Quantity)))
-                throw new LoiDatVe("Hãy xem lại giá/ghế dự kiến trước khi xác nhận.");
+            // Ghế client là lựa chọn tạm; BUS kiểm lại toàn bộ trong transaction.
+            Input.Seats = Input.Seats?.Select(g => (g ?? "").Trim().ToUpperInvariant()).ToList();
+            Input.ReturnSeats = Input.ReturnSeats?.Select(g => (g ?? "").Trim().ToUpperInvariant()).ToList();
             banNhap.Request = Input;
             banNhap.Luu(HttpContext.Session);
             if (action == "back")
@@ -129,7 +129,7 @@ public class CheckoutModel : PageModel
     {
         // Nhận giá từ BUS; PageModel không tự tính giá hoặc cập nhật số ghế.
         Quote = nghiepVu.TinhGiaHanhTrinh(Input);
-        XemGheTuDong();
+        TaiSoDoGhe();
         Input.ExpectedTotal = Quote.TongTien;
         ModelState.Remove("Input.ExpectedTotal");
         if (Quote.LuotDi.MaGiamGia is not null)
@@ -143,19 +143,28 @@ public class CheckoutModel : PageModel
         return Page();
     }
 
-    private void XemGheTuDong()
+    private void TaiSoDoGhe()
     {
-        var di=nghiepVu.DocGheTrong(Input.FlightId,Input.Quantity).Take(Input.Quantity).ToList();
-        var ve=Input.ReturnFlightId.HasValue?nghiepVu.DocGheTrong(Input.ReturnFlightId.Value,Input.Quantity).Take(Input.Quantity).ToList():null;
-        Input.Seats=di;Input.ReturnSeats=ve;
+        if (Input.Quantity is < 1 or > 9) return;
+        List<string> GiuLuaChon(List<string>? cu) => Enumerable.Range(0, Input.Quantity).Select(i => cu?.ElementAtOrDefault(i) ?? "").ToList();
+        Input.Seats = GiuLuaChon(Input.Seats);
+        Input.ReturnSeats = Input.TripType == "RoundTrip" ? GiuLuaChon(Input.ReturnSeats) : null;
+        try
+        {
+            var maps = new List<SoDoGheDTO> { nghiepVu.DocSoDoGhe(Input.FlightId, Input.FareId, Input.Quantity) };
+            if (Input.TripType == "RoundTrip") maps.Add(nghiepVu.DocSoDoGhe(Input.ReturnFlightId!.Value, Input.ReturnFareId!.Value, Input.Quantity));
+            SeatMaps = maps;
+        }
+        catch (LoiDatVe loi) { SeatMaps = []; Error ??= loi.Message; }
     }
 
     private IActionResult XacNhanDatVe(DatVeTam banNhap)
     {
-        int maDatVe = nghiepVu.TaoDatVe(Input, banNhap.AccessKey);
+        int maDatVe = nghiepVu.ThanhToanWebMoPhong(Input, banNhap.AccessKey);
         HttpContext.Session.SetString("booking:" + maDatVe, banNhap.AccessKey);
         banNhap.CompletedBookingId = maDatVe;
         banNhap.Luu(HttpContext.Session);
+        TempData["Notice"] = "Đã hoàn tất thanh toán mô phỏng và ghi nhận hóa đơn đã thanh toán. Không có giao dịch ngân hàng thực tế.";
         return RedirectToPage("Details", new { id = maDatVe });
     }
 
@@ -173,5 +182,6 @@ public class CheckoutModel : PageModel
             }
             finally { Input.DiscountCode = maGiamGia; }
         }
+        TaiSoDoGhe();
     }
 }

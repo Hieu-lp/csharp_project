@@ -20,21 +20,28 @@ internal static class Program
     private static void Main(string[] args)
     {
         var connection = Environment.GetEnvironmentVariable("FLIGHTBOOKING_UI_READ_CONNECTION");
+        bool invoiceChartLayout = args.Contains("--invoice-chart-layout-only");
+        bool importPreview = args.Contains("--import-preview-only");
+        bool acceptanceWrite = args.Contains("--final-acceptance-write");
         bool dropdownOnly = args.Contains("--dropdown-only");
         bool sqlSync = args.Contains("--sql-sync");
         bool pdfOnly = args.Contains("--pdf-only");
         bool counterOnly = args.Contains("--counter-only");
         bool statsReadOnly = args.Contains("--stats-readonly");
         bool counterReadOnly = args.Contains("--counter-readonly");
-        if (!sqlSync && !dropdownOnly && !pdfOnly && !counterOnly && !counterReadOnly && !statsReadOnly && string.IsNullOrWhiteSpace(connection))
+        if (!invoiceChartLayout && !importPreview && !acceptanceWrite && !sqlSync && !dropdownOnly && !pdfOnly && !counterOnly && !counterReadOnly && !statsReadOnly && string.IsNullOrWhiteSpace(connection))
             throw new InvalidOperationException("Set FLIGHTBOOKING_UI_READ_CONNECTION; checks only read existing data.");
         ApplicationConfiguration.Initialize();
         System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
-        using var host = new Form { Text = sqlSync ? "BookingFlight · Kiểm thử GUI/Web · DATABASE TEST" : "BookingFlight · Kiểm tra GUI chỉ đọc", Size = new(1320, 740) };
+        using var host = new Form { Text = sqlSync || acceptanceWrite ? "BookingFlight · Kiểm thử GUI/Web · DATABASE TEST" : "BookingFlight · Kiểm tra GUI chỉ đọc", Size = new(1320, 740) };
         host.Shown += async (_, _) =>
         {
             try
             {
+                if (invoiceChartLayout) { await InvoiceChartLayoutChecks.Run(host, Check); return; }
+                if (importPreview) { ImportPreviewChecks.Run(Check); return; }
+                if (acceptanceWrite) { FinalAcceptanceWriteChecks.Run(host, Check); return; }
+                if (args.Contains("--management-readonly")) { await ManagementUiChecks.Run(host, Check); return; }
                 if (statsReadOnly) { await StatsLayoutChecks.Run(host, Check); return; }
                 if (counterReadOnly) { CounterReadChecks.Run(host, Check); return; }
                 if (counterOnly) { CounterFormChecks.Run(Check); return; }
@@ -53,7 +60,7 @@ internal static class Program
             finally { host.Close(); }
         };
         Application.Run(host);
-        if (Environment.ExitCode == 0) Console.WriteLine($"{checks} GUI checks passed.");
+        if (Environment.ExitCode == 0) Console.WriteLine($"{checks} {(importPreview ? "XLS parser" : "GUI")} checks passed.");
     }
 
     private static async Task Run(Form host, QuanLyBUS bus)
@@ -95,7 +102,7 @@ internal static class Program
         Check(Field<ArrayList>(farePage, "flights").Count == flights.Count, "opening fares refreshes stale flight cache");
         Check((int?)Field<ComboBox>(farePage, "fareScope").SelectedValue == selected, "fare scope matches requested flight");
         Check((int?)((ComboBox)fields["flight"]).SelectedValue == selected, "new fare defaults to requested flight");
-        Check(Field<ListView>(farePage, "list").Items.Count == fares.Count(f => f.MaChuyenBay == selected), "refreshed fare list matches selected flight");
+        Check(Field<ListView>(farePage, "list").Items.Count == fares.Select(f => f.TenHangVe).Distinct().Count(), "refreshed fare summary has one row per distinct class");
         host.Controls.Remove(farePage);
 
         using (var firstOpen = new TrangQuanLy(bus, LoaiDanhMuc.HangVe))

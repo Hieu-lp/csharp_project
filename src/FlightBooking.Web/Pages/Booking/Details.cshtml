@@ -1,19 +1,19 @@
-@page "{id:int}"
+﻿@page "{id:int}"
 @model FlightBooking.Web.Pages.Booking.DetailsModel
-@{ ViewData["Title"] = "Chi tiết hành trình"; }
+@{ ViewData["Title"] = "Hóa đơn hành trình"; }
 @if (Model.Error is not null) { <div class="alert" role="alert">@Model.Error</div> }
 @if (Model.Notice is not null) { <div class="notice" role="status">@Model.Notice</div> }
 @if (Model.Bookings.Count > 0)
 {
     var dauTien = Model.Bookings[0];
     <div class="page-heading"><span class="eyebrow">@(Model.Bookings.Count == 2 ? "HÀNH TRÌNH KHỨ HỒI" : "HÀNH TRÌNH MỘT CHIỀU")</span>
-        <h1>@(Model.Bookings.All(b => b.TrangThai == "CANCELLED") ? "Hành trình đã hủy." : "Đã ghi nhận đặt vé.")</h1>
+        <h1>@(Model.Bookings.All(b => b.TrangThai == "CANCELLED") ? "Hành trình đã hủy." : Model.Bookings.All(b => b.TrangThaiHoaDon == "PAID") ? "Hóa đơn đã thanh toán." : "Hóa đơn hành trình.")</h1>
         <p>@dauTien.SoLuongVe hành khách · @Model.Bookings.Count lượt · @dauTien.NgayDat.ToString("dd/MM/yyyy HH:mm")</p></div>
     <div class="checkout-grid"><div>
     @for (var i = 0; i < Model.Bookings.Count; i++)
     {
         var datVe = Model.Bookings[i];
-        <section class="panel"><span class="tag">@(i == 0 ? "Lượt đi" : "Lượt về") · Đơn #@datVe.MaDatVe</span>
+        <section class="panel"><span class="tag">@(i == 0 ? "Lượt đi" : "Lượt về") · Đơn #@datVe.MaDatVe @if (datVe.MaHoaDon is int invoiceId) { <span>· Hóa đơn #@invoiceId</span> }</span>
         <h2>@datVe.ChuyenBay.ThanhPhoDi → @datVe.ChuyenBay.ThanhPhoDen</h2>
         <p>Đi: @datVe.ChuyenBay.NgayKhoiHanh.ToString("dd/MM/yyyy") @datVe.ChuyenBay.GioKhoiHanh.ToString("HH:mm")<br />Đến: @datVe.ChuyenBay.NgayDen.ToString("dd/MM/yyyy") @datVe.ChuyenBay.GioDen.ToString("HH:mm")</p>
         <p>@datVe.ChuyenBay.SanBayDi → @datVe.ChuyenBay.SanBayDen</p>
@@ -29,7 +29,7 @@
         <p>Lưu mã đơn lượt đi <strong>@dauTien.MaDatVe</strong> và khóa riêng để mở lại toàn bộ hành trình.</p>
         <details><summary>Hiện khóa tra cứu riêng</summary><code class="access-key">@Model.AccessKey</code></details><p class="muted">Không chia sẻ khóa: người giữ khóa có quyền xem và yêu cầu hủy.</p></section>
     </div><aside><section class="panel summary"><h2>Tổng hành trình</h2><dl class="amounts"><dt>Số lượt</dt><dd>@Model.Bookings.Count</dd><dt>Số vé</dt><dd>@Model.Bookings.Sum(b => b.SoLuongVe)</dd><dt class="total">Tổng tiền</dt><dd class="total">@Model.Bookings.Sum(b => b.TongTien).ToString("N2") ₫</dd></dl>
-        <p class="muted">Đơn mới chưa thanh toán. Thanh toán và hoàn tiền do nhân viên xử lý.</p>
+        <p class="muted">Trạng thái trên trang được đọc từ hóa đơn trong database. Thao tác “Thanh toán” trên Web ở phiên bản đồ án này là mô phỏng, không phải xác nhận đã thu tiền qua ngân hàng. Hoàn tiền đơn PAID cần nhân viên xử lý theo quy định.</p>
         @if (Model.Bookings.Any(b => b.TrangThai == "CONFIRMED") && Model.Bookings.Where(b => b.TrangThai == "CONFIRMED").All(b => b.TrangThaiHoaDon == "UNPAID"))
         {
             <details class="cancel"><summary>Yêu cầu hủy hành trình</summary><p>Hủy toàn bộ các lượt còn hiệu lực. Chỉ hủy đơn chưa thanh toán, trước giờ khởi hành.</p>

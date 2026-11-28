@@ -1,4 +1,4 @@
-using FlightBooking.DAO;
+﻿using FlightBooking.DAO;
 using FlightBooking.DTO;
 using System.Collections;
 using System.Net.Mail;
@@ -81,6 +81,9 @@ public class NhanVienBUS
                 ChuaChuoi(nhanVien.DienThoai, chuoiTim) ||
                 ChuaChuoi(nhanVien.Email, chuoiTim) ||
                 ChuaChuoi(nhanVien.ChucVu, chuoiTim) ||
+                ChuaChuoi(nhanVien.DiaChi ?? "", chuoiTim) ||
+                ChuaChuoi(nhanVien.GioiTinh ?? "", chuoiTim) ||
+                ChuaChuoi(nhanVien.Luong?.ToString("N2") ?? "", chuoiTim) ||
                 ChuaChuoi(nhanVien.NgayVaoLam.ToString("yyyy-MM-dd"), chuoiTim) ||
                 ChuaChuoi(nhanVien.TrangThai, chuoiTim);
 
@@ -108,6 +111,10 @@ public class NhanVienBUS
         if (nhanVien.Email.Length > 100) return "Email không được dài quá 100 ký tự.";
         if (string.IsNullOrWhiteSpace(nhanVien.ChucVu)) return "Chức vụ không được để trống.";
         if (nhanVien.ChucVu.Length > 50) return "Chức vụ không được dài quá 50 ký tự.";
+        if (nhanVien.Luong is < 0 or > 9999999999999999.99m) return "Lương phải từ 0 đến 9.999.999.999.999.999,99 VND.";
+        if (nhanVien.Luong is decimal luong && decimal.Round(luong, 2) != luong) return "Lương có tối đa 2 chữ số thập phân.";
+        if (nhanVien.DiaChi?.Length > 255) return "Địa chỉ không quá 255 ký tự.";
+        if (nhanVien.GioiTinh is not (null or "Nam" or "Nu" or "Khác")) return "Giới tính chỉ nhận Nam, Nữ hoặc Khác; có thể để chưa xác định.";
         if (nhanVien.NgayVaoLam == default) return "Ngày vào làm không hợp lệ.";
         if (nhanVien.TrangThai is not ("ACTIVE" or "INACTIVE")) return "Trạng thái chỉ nhận ACTIVE hoặc INACTIVE.";
         return null;
@@ -115,6 +122,8 @@ public class NhanVienBUS
 
     private static void ChuanHoaNhanVien(NhanVienDTO nhanVien)
     {
+        nhanVien.DiaChi = string.IsNullOrWhiteSpace(nhanVien.DiaChi) ? null : nhanVien.DiaChi.Trim();
+        nhanVien.GioiTinh = string.IsNullOrWhiteSpace(nhanVien.GioiTinh) ? null : nhanVien.GioiTinh.Trim() == "Nữ" ? "Nu" : nhanVien.GioiTinh.Trim();
         nhanVien.HoTen = nhanVien.HoTen.Trim();
         nhanVien.DienThoai = nhanVien.DienThoai.Trim();
         nhanVien.Email = nhanVien.Email.Trim();

@@ -1,4 +1,4 @@
-using FlightBooking.DTO;
+﻿using FlightBooking.DTO;
 using Microsoft.Data.SqlClient;
 using System.Data;
 
@@ -114,12 +114,13 @@ public class KhachHangDAO
         foreach (var khach in danhSach)
         {
             using var kiemTra = new SqlCommand("""
-                SELECT COUNT(*) FROM dbo.CUSTOMER WITH(UPDLOCK,HOLDLOCK)
+                SELECT TOP(1) CASE WHEN phone=@Phone THEN 2 WHEN email=@Email THEN 3 ELSE 6 END FROM dbo.CUSTOMER WITH(UPDLOCK,HOLDLOCK)
                 WHERE phone=@Phone OR email=@Email OR (@PassportNumber IS NOT NULL AND id_passport_number=@PassportNumber)
                 """, ketNoi, giaoDich);
             ThemThamSoKhachHang(kiemTra, khach);
-            if (Convert.ToInt32(kiemTra.ExecuteScalar()) > 0)
-                throw new InvalidOperationException("Khách hàng bị trùng điện thoại, email hoặc giấy tờ. Không nhập dòng nào; hãy kiểm tra lại file.");
+            object? cotTrung = kiemTra.ExecuteScalar();
+            if (cotTrung is not null && cotTrung is not DBNull)
+                throw new InvalidOperationException($"Dòng {khach.DongNguonExcel ?? soDong + 2}, cột {cotTrung}: trùng điện thoại/email/giấy tờ trong database. Toàn bộ lô đã hoàn tác.");
             using var them = new SqlCommand("""
                 INSERT dbo.CUSTOMER(full_name,phone,email,date_of_birth,gender,id_passport_number)
                 VALUES(@FullName,@Phone,@Email,@DateOfBirth,@Gender,@PassportNumber)

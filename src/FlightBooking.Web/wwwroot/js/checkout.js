@@ -1,4 +1,4 @@
-(() => {
+﻿(() => {
     const form = document.getElementById('checkout-form');
     const code = document.getElementById('Input_DiscountCode');
     const apply = document.getElementById('apply-discount');
@@ -20,17 +20,25 @@
         birth.addEventListener('change', validateBirth);
         birth.addEventListener('invalid', validateBirth);
     }
-    let applying = false;
+    let applying = false, booking = false;
+    const pay = document.getElementById('pay-booking');
     code.addEventListener('keydown', event => {
         if (event.key !== 'Enter' || event.isComposing) return;
         event.preventDefault();
         if (!event.repeat) form.requestSubmit(apply);
     });
     form.addEventListener('submit', event => {
+        if (event.submitter?.value === 'book') {
+            if (booking || applying) { event.preventDefault(); return; }
+            booking = true;
+            pay?.setAttribute('aria-busy', 'true');
+            return;
+        }
         if (event.submitter?.value !== 'quote') return;
+        if (booking) { event.preventDefault(); return; }
         if (applying) { event.preventDefault(); return; }
         applying = true;
         apply.setAttribute('aria-busy', 'true');
     });
-    window.addEventListener('pageshow', () => { applying = false; apply.removeAttribute('aria-busy'); });
+    window.addEventListener('pageshow', () => { applying = false; booking = false; apply.removeAttribute('aria-busy'); pay?.removeAttribute('aria-busy'); });
 })();

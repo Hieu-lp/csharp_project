@@ -96,6 +96,8 @@ public sealed class YeuCauDatVe
     public decimal ExpectedTotal { get; set; }
 }
 
+public sealed record SoDoGheDTO(ChuyenBayDTO ChuyenBay, IReadOnlyList<string> Ghe, IReadOnlyList<string> GheDaDat);
+
 public sealed record BaoGiaDatVeDTO([property: JsonPropertyName("Flight")] ChuyenBayDTO ChuyenBay,
     [property: JsonPropertyName("Fare")] HangVeDTO HangVe,
     [property: JsonPropertyName("Quantity")] int SoLuong,
@@ -131,7 +133,11 @@ public sealed record DatVeDTO([property: JsonPropertyName("BookingId")] int MaDa
     [property: JsonPropertyName("Phone")] string SoDienThoai,
     [property: JsonPropertyName("InvoiceStatus")] string TrangThaiHoaDon,
     [property: JsonPropertyName("Flight")] ChuyenBayDTO ChuyenBay,
-    [property: JsonPropertyName("Details")] IReadOnlyList<ChiTietDatVeDTO> ChiTiet);
+    [property: JsonPropertyName("Details")] IReadOnlyList<ChiTietDatVeDTO> ChiTiet)
+{
+    [JsonPropertyName("InvoiceId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? MaHoaDon { get; init; }
+}
 public sealed class LoiDatVe : Exception
 {
     public LoiDatVe(string thongBao) : base(thongBao)

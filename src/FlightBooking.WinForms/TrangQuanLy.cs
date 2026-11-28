@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Text.Json;
 using FlightBooking.BUS;
 using FlightBooking.DTO;
@@ -16,7 +16,7 @@ public sealed class TrangQuanLy : UserControl
     private readonly Label context = GiaoDien.TaoNhan(""), childTitle = GiaoDien.TaoNhan("Hạng vé · Chọn một chuyến", 11, true);
     private readonly Label empty = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, ForeColor = GiaoDien.MauChuPhu };
     private readonly TextBox quick = new() { Dock = DockStyle.Fill, PlaceholderText = "Tên, thành phố hoặc mã…" };
-    private readonly TextBox value1 = new() { Dock = DockStyle.Fill }, value2 = new() { Dock = DockStyle.Fill };
+    private readonly GiaTriLoc value1 = new() { Dock = DockStyle.Fill }, value2 = new() { Dock = DockStyle.Fill };
     private readonly ComboBox field1 = GiaoDien.TaoHopChon(), field2 = GiaoDien.TaoHopChon(), op1 = GiaoDien.TaoHopChon(), op2 = GiaoDien.TaoHopChon(), join = GiaoDien.TaoHopChon(), fareScope = GiaoDien.TaoHopChon();
     private readonly CheckBox not = new() { Text = "Đảo kết quả lọc nâng cao (NOT), trong phạm vi chuyến đang xem", AutoSize = true };
     private readonly Dictionary<string, Control> fields = new();
@@ -27,9 +27,14 @@ public sealed class TrangQuanLy : UserControl
     private readonly Button save, cancel, edit, delete, manage;
     private readonly TableLayoutPanel advanced = GiaoDien.TaoBang(), formFields = GiaoDien.TaoBang();
     private readonly SplitContainer split = new() { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel2, SplitterWidth = 8 };
+    private readonly ListView hanhKhach = GiaoDien.TaoDanhSach();
+    private readonly Label nhanHanhKhach = GiaoDien.TaoNhan("Hành khách · Chọn một bản ghi để xem chi tiết", 10, true);
+    private string? hangDangXem;
+    private ArrayList hangDaLoc = [];
+    private List<MaTranDoanhThuDTO> thuTheoHang = new();
     private ArrayList rows = [], airports = [], flights = [], fares = [];
     private object? original, lastViewed;
-    private bool binding, busy, loaded;
+    private bool binding, busy, loaded, dangChonGia;
     private int scopeFlight, pendingSavedId;
     private Task? loading;
     public event Func<int, Task>? QuanLyHangVe;
@@ -66,6 +71,26 @@ public sealed class TrangQuanLy : UserControl
             if (split.Width > 760 && split.Panel2.Width < 360)
                 split.SplitterDistance = Math.Max(360, split.Width - 430);
         };
+        children.SelectedIndexChanged += (_, _) =>
+        {
+            if (binding || kind != LoaiDanhMuc.HangVe) return;
+            if (children.SelectedItems.Count == 0)
+            {
+                BeginInvoke(() => { if (!IsDisposed && children.SelectedItems.Count == 0 && editor.CheDo == CheDoChinhSua.Xem) TroVeCheDoXem(null); });
+                return;
+            }
+            var dong = children.SelectedItems[0].Tag;
+            if (!CoTheRoiTrang())
+            {
+                binding = true;
+                try { foreach (ListViewItem item in children.Items) item.Selected = LayMa(item.Tag) == LayMa(original); }
+                finally { binding = false; }
+                return;
+            }
+            dangChonGia = true;
+            try { TroVeCheDoXem(dong); }
+            finally { dangChonGia = false; }
+        };
         list.SelectedIndexChanged += (_, _) => DongChonThayDoi();
         foreach (var lenhSQL in fields.Values)
         {
@@ -77,8 +102,10 @@ public sealed class TrangQuanLy : UserControl
                 case DateTimePicker boChonNgay: boChonNgay.ValueChanged += (_, _) => DuLieuThayDoi(); break;
             }
         }
-        foreach (var lenhSQL in new[] { quick, value1, value2 }) lenhSQL.KeyDown += XuLyPhimTimKiem;
+        foreach (var lenhSQL in new Control[] { quick, value1, value2 }) lenhSQL.KeyDown += XuLyPhimTimKiem;
         foreach (var hopChon in new[] { field1, field2, op1, op2, join, fareScope }) hopChon.KeyDown += XuLyPhimTimKiem;
+        field1.SelectedIndexChanged += (_, _) => GanKieuLoc(field1, op1, value1);
+        field2.SelectedIndexChanged += (_, _) => GanKieuLoc(field2, op2, value2);
         fareScope.SelectedIndexChanged += (_, _) => PhamViThayDoi();
         VisibleChanged += async (_, _) => { if (Visible && !loaded) await DamBaoDaTai(); };
         SizeChanged += (_, _) =>
@@ -145,7 +172,7 @@ public sealed class TrangQuanLy : UserControl
         filterActions.Controls.Add(GiaoDien.TaoNut("Xóa lọc", () =>
         {
             if (!CoTheRoiTrang()) return Task.CompletedTask;
-            quick.Clear(); value1.Clear(); value2.Clear(); not.Checked = false; join.SelectedValue = "AND";
+            quick.Clear(); value1.Clear(); value2.Clear(); not.Checked = false; join.SelectedValue = "AND"; hangDangXem = null; TroVeCheDoXem(null);
             HienThiDanhSach(); ThongBao("Đã xóa bộ lọc. Phạm vi chuyến được giữ nguyên."); return Task.CompletedTask;
         }));
         GiaoDien.ThemDong(advanced, filterActions); advanced.Visible = false; GiaoDien.ThemDong(tieuDe, advanced);
@@ -164,17 +191,29 @@ public sealed class TrangQuanLy : UserControl
         {
             case LoaiDanhMuc.SanBay: TaoCot(list, ("Mã", 65), ("Tên sân bay", 250), ("Thành phố", 180)); break;
             case LoaiDanhMuc.ChuyenBay: TaoCot(list, ("Mã", 60), ("Chặng bay", 235), ("Khởi hành", 155), ("Hạ cánh", 155), ("Còn / tổng", 95), ("Trạng thái", 130)); break;
-            case LoaiDanhMuc.HangVe: TaoCot(list, ("Mã", 60), ("Chuyến", 70), ("Tên hạng", 170), ("Giá VND/người", 150), ("Hành lý kg", 95)); break;
+            case LoaiDanhMuc.HangVe: TaoCot(list, ("Loại hạng vé", 160), ("Số chuyến trong bộ lọc", 150), ("Thu PAID toàn thời gian (VND)", 230)); break;
         }
-        if (kind != LoaiDanhMuc.ChuyenBay) { main.Controls.Add(listPanel); return main; }
+        if (kind == LoaiDanhMuc.SanBay) { main.Controls.Add(listPanel); return main; }
         var linked = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 8 };
         linked.Size = new Size(700, 520); linked.SplitterDistance = 300;
         linked.Panel1.Controls.Add(listPanel);
         var sub = GiaoDien.TaoBang(); sub.Dock = DockStyle.Fill; sub.AutoSize = false;
         sub.RowCount = 3; sub.RowStyles.Add(new RowStyle(SizeType.AutoSize)); sub.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); sub.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         sub.Controls.Add(childTitle, 0, 0); sub.Controls.Add(children, 0, 1); sub.Controls.Add(manage, 0, 2);
-        TaoCot(children, ("Mã", 60), ("Tên hạng", 160), ("Giá VND/người", 140), ("Hành lý kg", 100));
-        linked.Panel2.Controls.Add(sub); main.Controls.Add(linked); return main;
+        if (kind == LoaiDanhMuc.HangVe) TaoCot(children, ("Mã giá", 65), ("Chuyến / tuyến / ngày", 330), ("Hạng vé", 100), ("Giá VND/người", 140), ("Hành lý kg", 100));
+        else TaoCot(children, ("Mã", 60), ("Tên hạng", 160), ("Giá VND/người", 140), ("Hành lý kg", 100));
+        manage.Visible = kind == LoaiDanhMuc.ChuyenBay;
+        if (kind == LoaiDanhMuc.ChuyenBay)
+        {
+            var panel = new Panel { Dock = DockStyle.Fill };
+            nhanHanhKhach.Dock = DockStyle.Top;
+            panel.SizeChanged += (_, _) => nhanHanhKhach.MaximumSize = new Size(Math.Max(100, panel.Width - 12), 0);
+            panel.Controls.Add(hanhKhach); panel.Controls.Add(nhanHanhKhach);
+            foreach (string ten in new[] { "Vé", "Hành khách", "Giấy tờ", "Ghế", "Hạng vé", "Trạng thái", "Khách đặt / liên hệ" }) hanhKhach.Columns.Add(ten, ten.Contains("khách", StringComparison.OrdinalIgnoreCase) ? 190 : 100);
+            linked.Panel2.Controls.Add(panel);
+        }
+        else linked.Panel2.Controls.Add(sub);
+        main.Controls.Add(linked); return main;
     }
     private static void TaoCot(ListView danhSach, params (string Text, int Width)[] cacCot)
     { foreach (var (chuoi, doRong) in cacCot) danhSach.Columns.Add(chuoi, doRong); }
@@ -205,11 +244,11 @@ public sealed class TrangQuanLy : UserControl
                 TaoNhomTruong("Thông tin hệ thống · chỉ đọc");
                 ThemTruong(formFields, "sold", "Vé đã bán", new TextBox { ReadOnly = true });
                 ThemTruong(formFields, "available", "Ghế còn", new TextBox { ReadOnly = true });
-                ThemTruong(formFields, "revenue", "Doanh thu đã thu (VND)", new TextBox { ReadOnly = true }); break;
+                ThemTruong(formFields, "revenue", "Thu PAID toàn thời gian (VND)", new TextBox { ReadOnly = true }); break;
             case LoaiDanhMuc.HangVe:
                 ThemTruong(formFields, "flight", "Chuyến bay", GiaoDien.TaoHopChon());
                 var pick = GiaoDien.TaoNut("Chọn chuyến…", ChonChuyenBay); pickers.Add(pick); GiaoDien.ThemDong(formFields, pick);
-                ThemTruong(formFields, "name", "Tên hạng vé", new TextBox { MaxLength = 50 });
+                ThemTruong(formFields, "name", "Tên hạng vé", GiaoDien.TaoHopChon());
                 ThemTruong(formFields, "price", "Giá vé (VND/người)", GiaoDien.TaoONhapSo(9999999999999999.99m, 2));
                 ThemTruong(formFields, "kg", "Hành lý (kg/người)", GiaoDien.TaoONhapSo(int.MaxValue)); break;
         }
@@ -276,7 +315,7 @@ public sealed class TrangQuanLy : UserControl
         edit.Enabled = !busy && danhSach && original is not null; delete.Enabled = !busy && danhSach && original is not null;
         manage.Enabled = !busy && original is QuanLyChuyenBayDTO;
         detailTitle.Text = editor.CheDo switch
-        { CheDoChinhSua.Them => "Thêm mới", CheDoChinhSua.Sua => $"Chỉnh sửa #{LayMa(original)}", _ => original is null ? "Chọn bản ghi để xem" : $"Chi tiết #{LayMa(original)}" };
+        { CheDoChinhSua.Them => "Thêm mới", CheDoChinhSua.Sua => $"Chỉnh sửa #{LayMa(original)}", _ => original is null ? "Chọn một bản ghi để xem chi tiết" : $"Chi tiết #{LayMa(original)}" };
         if (editor.CoThayDoi(ChupDuLieu())) detailTitle.Text += " · chưa lưu";
     }
     public bool CoTheRoiTrang()
@@ -290,7 +329,7 @@ public sealed class TrangQuanLy : UserControl
     {
         if (busy) return; busy = true; Enabled = false; UseWaitCursor = true; ThongBao(tienTrinh);
         try { await thaoTac(); }
-        catch (Exception loi) when (loi is LoiQuanLy or ArgumentException or FormatException)
+        catch (Exception loi) when (loi is LoiQuanLy or ArgumentException or FormatException or InvalidOperationException)
         { if (!IsDisposed) { ThongBao(loi.Message, true); DanhDauLoi(loi.Message); } }
         finally { if (!IsDisposed) { busy = false; Enabled = true; UseWaitCursor = false; CapNhatTrangThaiNut(); } }
     }
@@ -317,12 +356,13 @@ public sealed class TrangQuanLy : UserControl
     public Task TaiLaiDuLieu() => !CoTheRoiTrang() ? Task.CompletedTask : TaiDuLieu();
     private Task TaiDuLieu() => loading is { IsCompleted: false } ? loading : loading = ThucHien(async () =>
     {
-        var keep = pendingSavedId > 0 ? pendingSavedId : LayMa(original); await DocToanBo(); if (IsDisposed) return;
+        var keep = pendingSavedId; hangDangXem = null; TroVeCheDoXem(null); list.Items.Clear(); loaded = false; await DocToanBo(); if (IsDisposed) return;
         HienThiDanhSach(); TroVeCheDoXem(TimTheoMa(keep)); ThongBao($"Đã tải {rows.Count} bản ghi.");
     }, "Đang tải dữ liệu…");
     private async Task DocToanBo()
     {
         var duLieu = await Task.Run(() => (bus.DocDSSanBay(), bus.DocDSChuyenBay(), bus.DocDSHangVe()));
+        if (kind == LoaiDanhMuc.HangVe) thuTheoHang = (await Task.Run(() => new ThongKeBUS().ThongKeTongHop())).TheoHangVe;
         if (IsDisposed) return;
         binding = true;
         try
@@ -336,10 +376,12 @@ public sealed class TrangQuanLy : UserControl
             }
             if (kind == LoaiDanhMuc.HangVe)
             {
+                var tenHang = (ComboBox)fields["name"]; tenHang.Items.Clear(); tenHang.Items.AddRange(fares.Cast<HangVeDTO>().Select(x => x.TenHangVe).Distinct().OrderBy(x => x).ToArray());
                 var cacLuaChon = DocLuaChonChuyenBay(); GiaoDien.GanDuLieu((ComboBox)fields["flight"], cacLuaChon.ToList());
                 cacLuaChon.Insert(0, new(0, "Tất cả chuyến")); GiaoDien.GanDuLieu(fareScope, cacLuaChon);
                 fareScope.SelectedValue = scopeFlight; if (fareScope.SelectedIndex < 0) { fareScope.SelectedValue = 0; scopeFlight = 0; }
             }
+            GanKieuLoc(field1, op1, value1); GanKieuLoc(field2, op2, value2);
             loaded = true;
         }
         finally { binding = false; }
@@ -351,10 +393,25 @@ public sealed class TrangQuanLy : UserControl
         if (binding || !loaded) return;
         var requested = fareScope.SelectedValue is int ma ? ma : 0;
         if (!CoTheRoiTrang()) { binding = true; fareScope.SelectedValue = scopeFlight; binding = false; return; }
-        scopeFlight = requested; TroVeCheDoXem(null); HienThiDanhSach();
+        scopeFlight = requested; hangDangXem = null; HienThiDanhSach(); TroVeCheDoXem(null);
+    }
+    private void GanKieuLoc(ComboBox truong, ComboBox phep, GiaTriLoc giaTri)
+    {
+        string ten = LayLuaChon(truong);
+        string[]? ds = ten switch
+        {
+            "Sân bay đi" or "Sân bay đến" => airports.Cast<SanBayDTO>().Select(x => x.TenSanBay).Distinct().ToArray(),
+            "Nơi đi" or "Nơi đến" => airports.Cast<SanBayDTO>().Select(x => x.ThanhPho).Distinct().ToArray(),
+            "Trạng thái" => ["SCHEDULED", "COMPLETED", "CANCELLED"],
+            "Tên" when kind == LoaiDanhMuc.HangVe => fares.Cast<HangVeDTO>().Select(x => x.TenHangVe).Distinct().ToArray(),
+            "Chuyến" => flights.Cast<QuanLyChuyenBayDTO>().Select(x => x.ChuyenBay.MaChuyenBay.ToString()).ToArray(),
+            _ => null
+        };
+        giaTri.GanKieu(ten, ds);
+        GiaoDien.GanLuaChon(phep, GiaTriLoc.PhepHopLe(ten, ds != null).Select(x => new TuyChonGiaoDien(x, x)).ToArray());
     }
     private static string LayLuaChon(ComboBox hopChon) => Convert.ToString(hopChon.SelectedValue) ?? "";
-    private void ApDungLoc() { if (CoTheRoiTrang() && HienThiDanhSach()) TroVeCheDoXem(null); }
+    private void ApDungLoc() { if (CoTheRoiTrang() && HienThiDanhSach()) { hangDangXem = null; TroVeCheDoXem(null); } }
     private bool HienThiDanhSach()
     {
         try
@@ -377,7 +434,18 @@ public sealed class TrangQuanLy : UserControl
             binding = true; list.BeginUpdate();
             try
             {
-                list.Items.Clear(); foreach (var dong in filtered)
+                list.Items.Clear();
+                hangDaLoc = filtered;
+                if (kind == LoaiDanhMuc.HangVe)
+                {
+                    foreach (string ten in fares.Cast<HangVeDTO>().Select(x => x.TenHangVe).Distinct().OrderBy(x => x))
+                    {
+                        int soChuyen = filtered.Cast<HangVeDTO>().Where(x => x.TenHangVe == ten).Select(x => x.MaChuyenBay).Distinct().Count();
+                        decimal thu = thuTheoHang.Where(x => x.Ma == ten).Sum(x => x.Tong);
+                        list.Items.Add(new ListViewItem([ten, soChuyen.ToString(), thu.ToString("N2")]) { Tag = ten });
+                    }
+                }
+                else foreach (var dong in filtered)
                 {
                     var phanTu = new ListViewItem(DuLieuCot(dong!)) { Tag = dong };
                     if (list.Items.Count % 2 == 1) phanTu.BackColor = Color.FromArgb(248, 251, 254);
@@ -385,9 +453,9 @@ public sealed class TrangQuanLy : UserControl
                 }
             }
             finally { list.EndUpdate(); binding = false; }
-            count.Text = $"{filtered.Count} / {nguon.Count} bản ghi";
+            count.Text = kind == LoaiDanhMuc.HangVe ? $"{list.Items.Count} loại · {filtered.Count}/{nguon.Count} bản ghi giá" : $"{filtered.Count} / {nguon.Count} bản ghi";
             empty.Text = !loaded ? "Đang tải dữ liệu…" : nguon.Count == 0 ? "Chưa có dữ liệu trong phạm vi này. Chọn Thêm mới để bắt đầu." : "Không tìm thấy kết quả. Thử Xóa lọc hoặc đổi từ khóa.";
-            empty.Visible = filtered.Count == 0; list.Visible = filtered.Count > 0;
+            empty.Visible = list.Items.Count == 0; list.Visible = list.Items.Count > 0;
             ThongBao(filtered.Count == 0 ? empty.Text : $"Tìm thấy {filtered.Count} bản ghi."); return true;
         }
         catch (LoiQuanLy loi) { ThongBao(loi.Message, true); return false; }
@@ -401,7 +469,13 @@ public sealed class TrangQuanLy : UserControl
     };
     private void DongChonThayDoi()
     {
-        if (binding || list.SelectedItems.Count == 0) return;
+        if (binding) return;
+        if (list.SelectedItems.Count == 0) { if (editor.CheDo == CheDoChinhSua.Xem) { hangDangXem = null; TroVeCheDoXem(null); } return; }
+        if (kind == LoaiDanhMuc.HangVe && list.SelectedItems[0].Tag is string ten)
+        {
+            if (!CoTheRoiTrang()) { ChonDong(LayMa(original)); return; }
+            hangDangXem = ten; TroVeCheDoXem(null); return;
+        }
         var requested = list.SelectedItems[0].Tag;
         if (LayMa(requested) == LayMa(original) && editor.CheDo == CheDoChinhSua.Xem) return;
         if (!CoTheRoiTrang()) { ChonDong(LayMa(original)); return; }
@@ -410,7 +484,7 @@ public sealed class TrangQuanLy : UserControl
     private void ChonDong(int ma)
     {
         binding = true;
-        try { foreach (ListViewItem phanTu in list.Items) phanTu.Selected = LayMa(phanTu.Tag) == ma && ma > 0; }
+        try { foreach (ListViewItem phanTu in list.Items) phanTu.Selected = kind == LoaiDanhMuc.HangVe ? phanTu.Tag as string == hangDangXem : LayMa(phanTu.Tag) == ma && ma > 0; }
         finally { binding = false; }
     }
     private void TroVeCheDoXem(object? dong)
@@ -481,6 +555,26 @@ public sealed class TrangQuanLy : UserControl
     }
     private void CapNhatDanhSachCon()
     {
+        if (kind == LoaiDanhMuc.HangVe)
+        {
+            if (dangChonGia) return;
+            binding = true;
+            try
+            {
+                children.Items.Clear();
+                childTitle.Text = hangDangXem == null ? "Chọn loại hạng vé để xem chuyến" : hangDangXem + " · Giá theo từng chuyến · Thu PAID toàn thời gian theo ngày lập hóa đơn";
+                foreach (HangVeDTO gia in hangDaLoc)
+                {
+                    if (gia.TenHangVe != hangDangXem) continue;
+                    string nhan = DocLuaChonChuyenBay().FirstOrDefault(x => x.Id == gia.MaChuyenBay)?.Label ?? "#" + gia.MaChuyenBay;
+                    var item = new ListViewItem([gia.MaHangVe.ToString(), nhan, gia.TenHangVe, gia.GiaVe.ToString("N2"), gia.HanhLyCoBanKg.ToString()]) { Tag = gia };
+                    children.Items.Add(item); item.Selected = LayMa(original) == gia.MaHangVe;
+                }
+            }
+            finally { binding = false; }
+            return;
+        }
+        hanhKhach.Items.Clear(); nhanHanhKhach.Text = "Hành khách · Chọn một bản ghi để xem chi tiết";
         children.Items.Clear();
         if (original is not QuanLyChuyenBayDTO selectedFlight)
         {
@@ -488,6 +582,13 @@ public sealed class TrangQuanLy : UserControl
             return;
         }
         int maChuyenBay = selectedFlight.ChuyenBay.MaChuyenBay;
+        try
+        {
+            foreach (VeMayBayDTO ve in new VeMayBayBUS().DocVeTheoChuyenBay(maChuyenBay))
+                hanhKhach.Items.Add(new ListViewItem([ve.MaVe.ToString(), ve.TenHanhKhach, ve.SoGiayTo, ve.SoGhe, ve.TenHangVe, ve.TrangThai, ve.TenKhachDat]));
+            nhanHanhKhach.Text = $"Hành khách · Chuyến #{maChuyenBay} · {hanhKhach.Items.Count} vé";
+        }
+        catch (Exception loi) { nhanHanhKhach.Text = "Chưa tải được hành khách: " + loi.Message; }
         childTitle.Text = $"Hạng vé · Chuyến #{maChuyenBay}";
         // ListView con chỉ hiển thị các hạng thuộc chuyến đang chọn ở ListView cha.
         foreach (HangVeDTO hangVe in fares)

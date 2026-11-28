@@ -1,4 +1,4 @@
-:root {
+﻿:root {
   --navy:#1E293B;
   --ink:#0F172A;
   --muted:#64748B;
@@ -740,3 +740,9 @@ nav a:hover { color: var(--teal); }
 @media(max-width:1000px) { .deals-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } .booking-search-row:has(#return-date-field[hidden]) { grid-template-columns: 1fr 1fr; } .booking-search-row:has(#return-date-field[hidden]) .airport-pair { grid-column: 1 / -1; } }
 @media(max-width:600px) { .customer-filter-grid { grid-template-columns: 1fr; gap: 4px; } .filter-actions .button { flex: 1; width: auto; } .deals-heading { align-items: start; flex-direction: column; gap: 12px; } .deals-grid { grid-template-columns: 1fr; } .deal-content h3 { min-height: 0; } .booking-search-row:has(#return-date-field[hidden]) { grid-template-columns: minmax(0,1fr); } .deal-price > strong { font-size: 26px; } }
 @media(prefers-reduced-motion:reduce) { .deal-card { transition: none; } .deal-card:hover { transform: none; } }
+
+/* Manual seat selections are temporary until the server transaction commits. */
+.passenger-seats{display:grid;gap:12px;margin-top:16px}.seat-choice{border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}.seat-choice legend{font-size:.95rem;font-weight:600;padding:0 6px}.seat-feedback{font-size:.9rem;margin:8px 0 0;min-height:1.4em}.seat-feedback.invalid{color:var(--error)}
+.seat-legend{list-style:none;display:flex;gap:12px 20px;flex-wrap:wrap;padding:0;margin:18px 0}.seat-legend li{display:flex;align-items:center;gap:8px;font-size:.9rem}.seat-swatch{width:20px;height:20px;border-radius:5px;border:1px solid #64748b;display:inline-block;flex-shrink:0}.seat-swatch.available{background:#fff}.seat-swatch.booked{background:#cbd5e1}.seat-swatch.current{background:#2563eb}.seat-swatch.other{background:#fef3c7}
+.seat-map{margin:24px 0;border-top:1px solid var(--line);padding-top:16px}.seat-map select{max-width:320px}.seat-map-scroll{overflow:auto;max-height:440px;margin-top:16px;padding:4px}.seat-grid{display:grid;gap:8px;width:max-content;min-width:100%;align-items:center}.seat-row-label,.seat-col-label{text-align:center;font-weight:600;color:var(--muted)}.seat-button{min-width:44px;min-height:44px;padding:8px;border:1px solid #64748b;border-radius:8px;background:#fff;color:var(--ink);font:inherit;cursor:pointer}.seat-button.booked{background:#cbd5e1;color:#334155;cursor:not-allowed}.seat-button.current{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:700}.seat-button.other{background:#fef3c7;border-color:#b45309;color:#78350f;cursor:not-allowed}.seat-button:focus-visible{outline:3px solid #0f172a;outline-offset:2px}.seat-absent{color:#94a3b8;text-align:center}.seat-maps .muted{font-size:.9rem}
+@media(min-width:700px){.passenger-seats{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}}

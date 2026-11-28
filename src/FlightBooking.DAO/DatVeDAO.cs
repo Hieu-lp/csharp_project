@@ -366,6 +366,29 @@ public sealed class DuLieuDatVe
         ("@discount", baoGia.TienGiam), ("@total", baoGia.TongTien));
     }
 
+    public void ThanhToanMoPhongHoaDonMoi(int maHoaDon, int maDatVe, BaoGiaDatVeDTO baoGia)
+    {
+        if (giaoDich is null) throw new InvalidOperationException("Thanh toán mô phỏng phải cùng transaction tạo đơn.");
+        if (ThucThi("""
+            UPDATE i SET status='PAID' FROM dbo.INVOICE i
+            JOIN dbo.BOOKING b ON b.booking_id=i.booking_id
+            WHERE i.invoice_id=@invoice AND i.booking_id=@booking AND i.status='UNPAID'
+              AND b.booking_source='WEB' AND b.employee_id IS NULL AND b.status='CONFIRMED'
+              AND b.flight_id=@flight AND i.total_amount=@amount AND b.total_amount=i.total_amount
+              AND i.total_amount=i.total-i.discount_amount+i.tax_amount
+              AND i.total=COALESCE((SELECT SUM(d.subtotal) FROM dbo.INVOICE_DETAIL d WHERE d.invoice_id=i.invoice_id),0)
+              AND b.ticket_quantity=(SELECT COUNT(*) FROM dbo.INVOICE_DETAIL d WHERE d.invoice_id=i.invoice_id)
+              AND b.ticket_quantity=(SELECT COUNT(*) FROM dbo.BOOKING_DETAIL bd JOIN dbo.TICKET t ON t.ticket_id=bd.ticket_id
+                  JOIN dbo.INVOICE_DETAIL d ON d.ticket_id=t.ticket_id AND d.invoice_id=i.invoice_id
+                  WHERE bd.booking_id=b.booking_id AND t.flight_id=b.flight_id AND t.status='ISSUED'
+                    AND bd.price=d.unit_price AND d.subtotal=d.unit_price AND d.quantity=1)
+            """, ("@invoice", maHoaDon), ("@booking", maDatVe), ("@flight", baoGia.ChuyenBay.MaChuyenBay), ("@amount", baoGia.TongTien)) != 1)
+            throw new LoiDatVe("Chưa hoàn tất thanh toán mô phỏng. Toàn bộ giao dịch được hoàn tác.");
+        if (ThucThi("UPDATE dbo.FLIGHT SET total_revenue=total_revenue+@amount WHERE flight_id=@flight",
+                ("@amount", baoGia.TongTien), ("@flight", baoGia.ChuyenBay.MaChuyenBay)) != 1)
+            throw new LoiDatVe("Không cập nhật được doanh thu; thanh toán mô phỏng được hoàn tác.");
+    }
+
     public void ThemHanhKhach(int maDatVe, int maHoaDon, BaoGiaDatVeDTO baoGia, ThongTinHanhKhach hanhKhach, string ghe, DateTime hienTai)
     {
         var maVe = LayMaMoi("""
@@ -419,14 +442,14 @@ public sealed class DuLieuDatVe
         string locYeuCau = maBam is null ? "" : " AND w.request_hash=@hash";
         using var lenhSQL = TaoLenhSQL("""
             SELECT b.customer_id,b.flight_id,b.discount_id,b.booking_date,b.booking_source,b.ticket_quantity,
-                b.discount_amount,b.total_amount,b.status,c.full_name,c.email,c.phone,i.status
+                b.discount_amount,b.total_amount,b.status,c.full_name,c.email,c.phone,i.status,i.invoice_id
             FROM dbo.BOOKING b
             """ + khoa + noiYeuCau + """
             JOIN dbo.CUSTOMER c ON c.customer_id=b.customer_id
             JOIN dbo.INVOICE i
             """ + khoa + " ON i.booking_id=b.booking_id WHERE b.booking_id=@id" + locYeuCau,
             ("@id", ma), ("@hash", maBam));
-        int customer, chuyenBay, soLuong; int? giamGia;
+        int customer, chuyenBay, soLuong, maHoaDon; int? giamGia;
         DateTime ngay; decimal tienGiam, tongTien; string nguon, trangThai, ten, email, soDienThoai, trangThaiHoaDon;
         using (var docDuLieu = lenhSQL.ExecuteReader())
         {
@@ -443,11 +466,11 @@ public sealed class DuLieuDatVe
             ten = docDuLieu.GetString(9);
             email = docDuLieu.GetString(10);
             soDienThoai = docDuLieu.GetString(11);
-            trangThaiHoaDon = docDuLieu.GetString(12);
+            trangThaiHoaDon = docDuLieu.GetString(12); maHoaDon = docDuLieu.GetInt32(13);
         }
         // Reader đã đóng trước khi đọc thêm chuyến và chi tiết trên cùng kết nối.
         return new(ma, customer, chuyenBay, giamGia, ngay, nguon, soLuong, tienGiam, tongTien, trangThai,
-            ten, email, soDienThoai, trangThaiHoaDon, DocChuyenBay(chuyenBay), DocChiTietDatVe(ma));
+            ten, email, soDienThoai, trangThaiHoaDon, DocChuyenBay(chuyenBay), DocChiTietDatVe(ma)) { MaHoaDon = maHoaDon };
     }
 
     public List<ChiTietDatVeDTO> DocChiTietDatVe(int maDatVe)

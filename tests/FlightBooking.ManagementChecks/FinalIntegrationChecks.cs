@@ -178,6 +178,20 @@ internal static class FinalIntegrationChecks
             var khach = XuatNhapDuLieuBUS.DocKhachHangTuExcel(tep);
             CheckAssert.True(khach.Count == 2 && khach[0].DienThoai == "0090123456" && khach[0].NgaySinh == new DateTime(2000, 2, 1), "XLS import preview preserves phone and exact day/month without database writes");
             CheckAssert.True(khach[1].NgaySinh==new DateTime(2001,4,3),"XLS import reads the typed date independently of the cell's US display format");
+            using (var vao = File.OpenRead(tep))
+            using (var so = new HSSFWorkbook(vao))
+            {
+                var bad = so.GetSheetAt(0).CreateRow(5);
+                string[] fields = { "Khách lỗi dòng", "0090123499", "badrow@example.test", "31/02/2000", "Nam", "001299" };
+                for (int i=0;i<fields.Length;i++) bad.CreateCell(i).SetCellValue(fields[i]);
+                using var ra = File.Create(tep + ".copy"); so.Write(ra, true);
+            }
+            File.Copy(tep + ".copy", tep, true);
+            string? rowError = null;
+            try { XuatNhapDuLieuBUS.DocKhachHangTuExcel(tep); } catch (ArgumentException ex) { rowError = ex.Message; }
+            CheckAssert.True(rowError != null && rowError.Contains("dòng 6") && rowError.Contains("cột 4"), "XLS import reports physical row and column after blank rows");
+            var groups = ThongKeBUS.DiemTheoNhom(new[] { new MaTranDoanhThuDTO { Ma="1",Ten="Trùng tên",Tong=10 }, new MaTranDoanhThuDTO { Ma="2",Ten="Trùng tên",Tong=20 } });
+            CheckAssert.True(groups.Count==2 && ThongKeBUS.TyTrong(groups).Sum(x=>x.GiaTri)==30, "charts keep different IDs with identical names distinct and preserve total");
             TuChoi(() => XuatNhapDuLieuBUS.DocExcel(tep + ".csv"), "Excel importer refuses a CSV extension");
             TuChoi(() => new KhachHangBUS().NhapKhachHang(Array.Empty<KhachHangDTO>()), "customer batch import refuses an empty batch before SQL");
         }

@@ -6,6 +6,9 @@ namespace FlightBooking.WinForms;
 public sealed class ThongKeDoanhThuForm : Form
 {
     private readonly ThongKeBUS bus = new();
+    private readonly ComboBox loaiThongKe = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 240 };
+    private readonly Label tongNam = GiaoDien.TaoNhan("Tổng doanh thu năm: chưa tải", 11, true);
+    private TabControl? bangThongKe;
     private readonly CheckBox locKhoang = new() { Text = "Khoảng ngày lập", AutoSize = true };
     private readonly DateTimePicker tuNgay = GiaoDien.TaoONhapNgay();
     private readonly DateTimePicker denNgay = GiaoDien.TaoONhapNgay();
@@ -48,11 +51,19 @@ public sealed class ThongKeDoanhThuForm : Form
         // Giữ chiều cao biểu đồ và bảng; màn hình thấp cuộn trang thay vì ép mất danh sách.
         khung.RowStyles.Add(new RowStyle(SizeType.Absolute, 400));
         khung.RowStyles.Add(new RowStyle(SizeType.Absolute, 290));
-        khung.Controls.Add(GiaoDien.TaoNhan("THỐNG KÊ HÓA ĐƠN VÀ TỔNG THU", 14, true), 0, 0);
-        var chuThich = GiaoDien.TaoNhan("PAID theo ngày LẬP hóa đơn; chưa có ngày nhận tiền riêng. Tổng chi / lợi nhuận: chưa xác định (chưa có nguồn chi phí). Ma trận Q1–Q4 tách theo năm; đơn vị VND.", 9);
+        var dau = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, RowCount = 1 };
+        dau.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); dau.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        dau.Controls.Add(GiaoDien.TaoNhan("THỐNG KÊ HÓA ĐƠN VÀ TỔNG THU", 14, true), 0, 0);
+        tongNam.Anchor = AnchorStyles.Top | AnchorStyles.Right; dau.Controls.Add(tongNam, 1, 0);
+        khung.Controls.Add(dau, 0, 0);
+        var chuThich = GiaoDien.TaoNhan("PAID theo ngày LẬP hóa đơn; chưa có ngày nhận tiền riêng. Tổng chi / lợi nhuận: chưa xác định (chưa có nguồn chi phí). Ma trận Q1–Q4 tách theo năm; đơn vị VND. Khách hàng = khách đặt; nhân viên = xử lý đơn, chưa xác định người thu tiền.", 9);
         chuThich.MaximumSize = new Size(900, 0);
         khung.Controls.Add(chuThich, 0, 1);
         var loc = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Margin = Padding.Empty };
+        loaiThongKe.Items.AddRange(["Thời gian", "Khách đặt", "Nhân viên xử lý đơn / WEB", "Chuyến bay", "Hạng vé"]); loaiThongKe.SelectedIndex = 0;
+        loc.Controls.Add(loaiThongKe);
+        loaiThongKe.SelectedIndexChanged += (_, _) => CapNhatBieuDo();
+        nam.ValueChanged += async (_, _) => { if (!dangTai) await TaiSoLieu(); };
         loc.Controls.AddRange([locKhoang, tuNgay, denNgay, locNam, nam, thang, quy]);
         loc.Controls.Add(GiaoDien.TaoNut("Tải số liệu", TaiSoLieu, true));
         loc.Controls.Add(GiaoDien.TaoNut("Xuất Excel .xls", XuatExcel));
@@ -63,20 +74,23 @@ public sealed class ThongKeDoanhThuForm : Form
         khung.Controls.Add(the, 0, 3);
         khung.Controls.Add(thongBao, 0, 4);
         var cacThe = new TabControl { Dock = DockStyle.Fill, Multiline = true, Name = "BangThongKe" };
+        bangThongKe = cacThe;
+        cacThe.SelectedIndexChanged += (_, _) =>
+        {
+            int i = cacThe.SelectedIndex;
+            int loai = i < 3 ? 0 : i == 3 ? 2 : i == 4 ? 1 : i == 5 ? 3 : 4;
+            if (loaiThongKe.SelectedIndex != loai) loaiThongKe.SelectedIndex = loai;
+            if (i < 3 && kyCot.Items.Count > i) kyCot.SelectedIndex = i;
+        };
         ThemBang(cacThe, "Theo tháng", ["Năm", "Tháng", "Quý", "Hóa đơn PAID", "Vé PAID", "Tổng thu (VND)"]);
         ThemBang(cacThe, "Theo quý", ["Năm", "Quý", "Hóa đơn PAID", "Vé PAID", "Tổng thu (VND)"]);
         ThemBang(cacThe, "Theo năm", ["Năm", "Hóa đơn PAID", "Vé PAID", "Tổng thu (VND)"]);
         foreach (string ten in new[] { "Nhân viên", "Khách hàng", "Chuyến bay", "Hạng vé" })
             ThemBang(cacThe, ten, ["Mã", "Đối tượng", "Năm", "Q1 (VND)", "Q2 (VND)", "Q3 (VND)", "Q4 (VND)", "Tổng (VND)"]);
-        kyCot.Items.AddRange(["Theo tháng", "Theo quý"]);
+        kyCot.Items.AddRange(["Theo tháng", "Theo quý", "Theo năm"]);
         kyCot.SelectedIndex = 0;
         kyCot.AccessibleName = "Kỳ biểu đồ cột";
-        kyCot.SelectedIndexChanged += (_, _) =>
-        {
-            if (duLieu == null || boLocDaTai == null) return;
-            cot.TheoQuy = kyCot.SelectedIndex == 1;
-            cot.GanDuLieu(cot.TheoQuy ? ThongKeBUS.CotTheoQuy(duLieu, boLocDaTai) : ThongKeBUS.CotTheoThang(duLieu, boLocDaTai));
-        };
+        kyCot.SelectedIndexChanged += (_, _) => CapNhatBieuDo();
         var bieuDo = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Name = "VungBieuDo", Margin = new Padding(0, 8, 0, 12) };
         bieuDo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         bieuDo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
@@ -130,16 +144,14 @@ public sealed class ThongKeDoanhThuForm : Form
             UseWaitCursor = true;
             thongBao.ForeColor = GiaoDien.MauChuPhu;
             thongBao.Text = "Đang đọc báo cáo…";
-            ThongKeDoanhThuDTO ketQua = await Task.Run(() => bus.ThongKeTongHop(loc));
+            int namChon = (int)nam.Value;
+            var soLieu = await Task.Run(() => (Ky: bus.ThongKeTongHop(loc), Nam: bus.ThongKeTongHop(new BoLocThongKeDTO { Nam = namChon })));
+            ThongKeDoanhThuDTO ketQua = soLieu.Ky;
+            tongNam.Text = $"Tổng doanh thu năm {namChon}: {soLieu.Nam.DoanhThuDaThu:N2} VND\nPAID · Cả năm theo ngày lập hóa đơn";
             if (IsDisposed)
                 return;
-            cot.TheoQuy=kyCot.SelectedIndex==1;
-            var diemCot=cot.TheoQuy?ThongKeBUS.CotTheoQuy(ketQua,loc):ThongKeBUS.CotTheoThang(ketQua,loc);
-            var diemTron=ThongKeBUS.TronTheoHangVe(ketQua.TheoHangVe);
-            cot.GanDuLieu(diemCot);tron.GanDuLieu(diemTron);
-            duLieu = ketQua;
-            boLocDaTai = loc;
-            tongThu.Text = "Tổng thu PAID: " + ketQua.DoanhThuDaThu.ToString("N2") + " đ";
+            duLieu = ketQua; boLocDaTai = loc; CapNhatBieuDo();
+            tongThu.Text = "Thu PAID kỳ đang lọc: " + ketQua.DoanhThuDaThu.ToString("N2") + " đ";
             chuaThu.Text = "UNPAID: " + ketQua.DoanhThuChuaThu.ToString("N2") + " đ";
             soLuong.Text = $"{ketQua.TongSoHoaDon} hóa đơn · {ketQua.SoHoaDonDaThanhToan} PAID · {ketQua.TongSoVeBan} vé hiệu lực";
             foreach (var bang in cacBang.Values)
@@ -171,6 +183,7 @@ public sealed class ThongKeDoanhThuForm : Form
             cot.GanDuLieu(new());tron.GanDuLieu(new());
             duLieu = null;
             boLocDaTai = null;
+            tongNam.Text = "Tổng doanh thu năm: chưa tải được";
             tongThu.Text = "Tổng thu: chưa tải được";
             chuaThu.Text = "UNPAID: chưa tải được";
             soLuong.Text = "Chưa có kết quả";
@@ -180,6 +193,28 @@ public sealed class ThongKeDoanhThuForm : Form
             thongBao.ForeColor = GiaoDien.MauLoi;
         }
         finally { if (!IsDisposed) { dangTai = false; Enabled = true; UseWaitCursor = false; } }
+    }
+
+    private void CapNhatBieuDo()
+    {
+        if (duLieu == null || boLocDaTai == null) return;
+        int loai = loaiThongKe.SelectedIndex;
+        kyCot.Enabled = loai == 0; cot.TheoQuy = kyCot.SelectedIndex == 1;
+        List<DiemBieuDoDTO> diem = loai switch
+        {
+            1 => ThongKeBUS.DiemTheoNhom(duLieu.TheoKhachHang),
+            2 => ThongKeBUS.DiemTheoNhom(duLieu.TheoNhanVien),
+            3 => ThongKeBUS.DiemTheoNhom(duLieu.TheoChuyenBay),
+            4 => ThongKeBUS.DiemTheoNhom(duLieu.TheoHangVe),
+            _ => kyCot.SelectedIndex == 2 ? duLieu.TheoNam.Select(x => new DiemBieuDoDTO(x.Nam.ToString("0000"), x.DoanhThu, 0)).ToList() : cot.TheoQuy ? ThongKeBUS.CotTheoQuy(duLieu, boLocDaTai) : ThongKeBUS.CotTheoThang(duLieu, boLocDaTai)
+        };
+        string ten = loai == 0 ? (kyCot.SelectedIndex == 2 ? "năm" : cot.TheoQuy ? "quý" : "tháng") : loaiThongKe.Text.ToLowerInvariant();
+        cot.TieuDe = "Doanh thu PAID theo " + ten + " · VND";
+        cot.NhanTruc = "Đơn vị: VND";
+        tron.TieuDe = "Tỷ trọng PAID theo " + ten + " · VND";
+        cot.GanDuLieu(diem); tron.GanDuLieu(ThongKeBUS.TyTrong(diem));
+        int tab = loai == 0 ? kyCot.SelectedIndex : loai == 1 ? 4 : loai == 2 ? 3 : loai == 3 ? 5 : 6;
+        if (bangThongKe != null && bangThongKe.TabPages.Count > tab && bangThongKe.SelectedIndex != tab) bangThongKe.SelectedIndex = tab;
     }
 
     private void HienThiMaTran(string ten, List<MaTranDoanhThuDTO> nguon)

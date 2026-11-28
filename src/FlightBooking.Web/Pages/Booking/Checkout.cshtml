@@ -31,14 +31,47 @@
         @for (var i = 0; i < Model.Input.Passengers.Count; i++)
         {
             <fieldset class="passenger-card"><legend>Hành khách @(i + 1)</legend>
-              <p>Ghế dự kiến lượt đi: @(Model.Input.Seats?.ElementAtOrDefault(i) ?? "Chưa có")
-              @if(Model.Input.TripType=="RoundTrip"){<span> · Lượt về: @(Model.Input.ReturnSeats?.ElementAtOrDefault(i) ?? "Chưa có")</span>}</p><div class="form-grid">
+              <div class="form-grid">
                 <div><label asp-for="Input.Passengers[i].FullName">Họ và tên theo giấy tờ</label><input asp-for="Input.Passengers[i].FullName" required /><span asp-validation-for="Input.Passengers[i].FullName"></span></div>
                 <div><label asp-for="Input.Passengers[i].IdCard">CCCD / hộ chiếu</label><input asp-for="Input.Passengers[i].IdCard" maxlength="50" required /><span asp-validation-for="Input.Passengers[i].IdCard"></span></div>
             </div>
+            <div class="passenger-seats">
+            @for (var leg = 0; leg < (Model.Input.TripType == "RoundTrip" ? 2 : 1); leg++)
+            {
+                var values = leg == 0 ? Model.Input.Seats : Model.Input.ReturnSeats;
+                var prefix = leg == 0 ? "Seats" : "ReturnSeats";
+                <fieldset class="seat-choice" data-seat-choice data-leg="@leg" data-passenger="@i">
+                    <legend>Ghế @(leg == 0 ? "lượt đi" : "lượt về") · Hành khách @(i + 1)</legend>
+                    <input type="hidden" name="Input.@(prefix)[@i]" value="@(values?.ElementAtOrDefault(i) ?? "")" data-seat-value />
+                    <div class="form-grid">
+                        <div><label for="seat-col-@leg-@i">Cột ghế</label><select id="seat-col-@leg-@i" data-seat-column required><option value="">Chọn cột</option></select></div>
+                        <div><label for="seat-row-@leg-@i">Hàng ghế</label><select id="seat-row-@leg-@i" data-seat-row required><option value="">Chọn hàng</option></select></div>
+                    </div>
+                    <p class="seat-feedback" data-seat-feedback aria-live="polite"></p>
+                </fieldset>
+            }
+            </div>
             </fieldset>
         }
-        <p class="muted">Danh sách này dùng cho cả hai lượt khi đặt khứ hồi. Ghế dự kiến được giữ đúng khi xác nhận nếu còn trống. Nếu ghế vừa được đặt, hãy tính lại giá để xem/chấp thuận ghế mới; hệ thống không âm thầm đổi ghế.</p>
+        <p class="muted">Khứ hồi: nhập hành khách một lần và chọn ghế riêng cho từng lượt. Ghế đang chọn chỉ là lựa chọn tạm, chưa được giữ chỗ.</p>
+        </section>
+        <section class="panel seat-maps"><h2>Chọn ghế máy bay</h2>
+            <p>Chọn hành khách rồi bấm ghế trên sơ đồ, hoặc dùng cột/hàng trong biểu mẫu. Hai cách được đồng bộ.</p>
+            <ul class="seat-legend"><li><span class="seat-swatch available"></span>Ghế trống</li><li><span class="seat-swatch booked"></span>Đã được đặt</li><li><span class="seat-swatch current"></span>Hành khách đang chọn</li><li><span class="seat-swatch other"></span>Hành khách khác trong đơn đang chọn</li></ul>
+            @for (var leg = 0; leg < Model.SeatMaps.Count; leg++)
+            {
+                var map = Model.SeatMaps[leg];
+                <section class="seat-map" data-seat-map data-leg="@leg">
+                    <h3>@(leg == 0 ? "Lượt đi" : "Lượt về") · Chuyến #@map.ChuyenBay.MaChuyenBay</h3>
+                    <p>@map.ChuyenBay.ThanhPhoDi → @map.ChuyenBay.ThanhPhoDen · @map.ChuyenBay.NgayKhoiHanh.ToString("dd/MM/yyyy") @map.ChuyenBay.GioKhoiHanh.ToString("HH:mm")</p>
+                    <label for="seat-passenger-@leg">Chọn ghế cho</label><select id="seat-passenger-@leg" data-seat-passenger>
+                        @for (var passenger = 0; passenger < Model.Input.Quantity; passenger++) { <option value="@passenger">Hành khách @(passenger + 1)</option> }
+                    </select>
+                    <div class="seat-map-scroll"><div class="seat-grid" data-seat-grid role="group" aria-label="Sơ đồ ghế @(leg == 0 ? "lượt đi" : "lượt về")"></div></div>
+                </section>
+            }
+            <p class="muted">Sơ đồ là trạng thái tại lần tải gần nhất. Máy chủ kiểm tra lại ghế khi thanh toán; lựa chọn tạm không bảo đảm giữ chỗ.</p>
+            <noscript><p class="alert">Bật JavaScript để đồng bộ cột/hàng và sơ đồ ghế. Hệ thống không tự chọn ghế thay bạn.</p></noscript>
         </section>
     </div>
     <aside><section class="panel summary"><h2>Hành trình của bạn</h2>
@@ -61,11 +94,13 @@
         <button class="button secondary full" id="apply-discount" type="submit" name="action" value="quote" formnovalidate>Tính lại giá / áp mã</button>
         <p class="notice" id="discount-feedback" role="status" aria-live="polite" hidden="@(Model.DiscountMessage is null)">@Model.DiscountMessage</p>
         <p class="muted">Mã giảm giá áp dụng cho lượt đi, tính một lượt sử dụng cho hành trình. Nếu đổi mã, hãy tính lại giá trước khi xác nhận. Giá và số chỗ được kiểm tra lần cuối trên máy chủ.</p>
-        <button class="button full" type="submit" name="action" value="book" disabled="@(Model.Quote is null)">Xác nhận đặt vé</button>
-        <p class="muted">Chưa thanh toán. Tạm áp dụng: chỉ hủy online đơn chưa thanh toán, trước giờ khởi hành.</p>
+        <button class="button full" type="submit" name="action" value="book" id="pay-booking" disabled="@(Model.Quote is null || Model.SeatMaps.Count != (Model.Input.TripType == "RoundTrip" ? 2 : 1))">Thanh toán</button>
+        <p class="muted">Thanh toán mô phỏng phục vụ đồ án. Chỉ sau khi lưu toàn bộ giao dịch thành công, hóa đơn mới được ghi PAID. Không kết nối ngân hàng và không thu tiền thật.</p>
     </section></aside>
 </form>
 }
 @section Scripts {
+    <script id="seat-map-data" type="application/json">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.SeatMaps.Select((map, leg) => new { leg, seats = map.Ghe, booked = map.GheDaDat })))</script>
+    <script src="~/js/seat-selection.js" asp-append-version="true" defer></script>
     <script src="~/js/checkout.js" asp-append-version="true" defer></script>
 }

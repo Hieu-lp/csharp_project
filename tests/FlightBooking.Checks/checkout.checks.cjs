@@ -1,4 +1,4 @@
-const assert = require('node:assert/strict');
+﻿const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const handlers = {};
@@ -20,4 +20,11 @@ handlers.pageshow();handlers.submit({submitter:apply,preventDefault(){throw Erro
 handlers['code:input']();assert.equal(feedback.hidden,false);assert(feedback.textContent.includes('thay đổi'));
 handlers['birth:change']();assert(birth.error && birthError.textContent);
 birth.value='2008-11-20';handlers['birth:change']();assert.equal(birth.error,'');
+handlers.pageshow();
+let blocked=0;
+const payEvent={submitter:{value:'book'},preventDefault(){blocked++;}};
+handlers.submit(payEvent); handlers.submit(payEvent);
+assert.equal(blocked,1);
+handlers.submit({submitter:apply,preventDefault(){blocked++;}}); assert.equal(blocked,2);
+handlers.pageshow(); handlers.submit(payEvent); assert.equal(blocked,2);
 console.log('PASS: discount Enter uses apply; rapid repeat blocked; busy resets; code change clears old notice; age error inline.');

@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using FlightBooking.BUS;
 using FlightBooking.DTO;
 using Microsoft.Data.SqlClient;
@@ -14,6 +14,7 @@ public sealed class QuanLyKhachHangForm : Form
     private readonly KhachHangBUS bus = new();
 
     // Các ô nhập liệu tương ứng với thông tin trong KhachHangDTO.
+    private readonly Label nhanChiTiet = GiaoDien.TaoNhan("Chọn một bản ghi để xem chi tiết", 10, true);
     private readonly TextBox oMa = TaoONhap(chiDoc: true);
     private readonly TextBox oHoTen = TaoONhap();
     private readonly TextBox oDienThoai = TaoONhap();
@@ -33,6 +34,8 @@ public sealed class QuanLyKhachHangForm : Form
     };
 
     private readonly TextBox oTimKiem = TaoONhap();
+    private readonly ListView lichSu = GiaoDien.TaoDanhSach();
+    private readonly Label nhanLichSu = GiaoDien.TaoNhan("Lịch sử đặt vé · Chọn một bản ghi để xem chi tiết", 10, true);
     private readonly ListView danhSach = GiaoDien.TaoDanhSach();
     private bool dangGanDuLieu;
     private ListViewItem? dongDangChon;
@@ -106,14 +109,21 @@ public sealed class QuanLyKhachHangForm : Form
         khungChinh.Controls.Add(tieuDe, 0, 0);
         khungChinh.Controls.Add(TaoVungTimKiem(), 0, 1);
         var vungNhap = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty };
-        vungNhap.Controls.Add(TaoTruongNhap());
+        var nhap = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1 };
+        nhap.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        nhap.Controls.Add(nhanChiTiet); nhap.Controls.Add(TaoTruongNhap()); vungNhap.Controls.Add(nhap);
         khungChinh.Controls.Add(vungNhap, 0, 2);
         // Nút và thông báo nằm ngoài vùng cuộn của các trường nhập.
         khungChinh.RowStyles[2] = new RowStyle(SizeType.Percent, 45);
         khungChinh.RowStyles[5] = new RowStyle(SizeType.Percent, 55);
         khungChinh.Controls.Add(TaoVungNut(), 0, 3);
         khungChinh.Controls.Add(thongBao, 0, 4);
-        khungChinh.Controls.Add(danhSach, 0, 5);
+        var chia = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, Size = new Size(1100, 400), SplitterDistance = 190, SplitterWidth = 8 };
+        chia.Panel1.Controls.Add(danhSach);
+        var vungLichSu = new Panel { Dock = DockStyle.Fill };
+        nhanLichSu.Dock = DockStyle.Top; vungLichSu.Controls.Add(lichSu); vungLichSu.Controls.Add(nhanLichSu);
+        chia.Panel2.Controls.Add(vungLichSu); khungChinh.Controls.Add(chia, 0, 5);
+        foreach (string ten in new[] { "Booking", "Vé", "Tuyến bay", "Ngày bay", "Hạng vé", "Trạng thái vé", "Trạng thái chuyến", "Hành khách trên vé" }) lichSu.Columns.Add(ten, ten == "Tuyến bay" ? 220 : 135);
 
         Controls.Add(khungChinh);
     }
@@ -238,6 +248,7 @@ public sealed class QuanLyKhachHangForm : Form
         if (!CoTheRoiTrang()) return;
         try
         {
+            XoaDuLieuNhap(false); danhSach.Items.Clear();
             HienThiDanhSach(bus.DocDSKhachHang());
             thongBao.Text = $"Đang hiển thị {danhSach.Items.Count} khách hàng.";
         }
@@ -288,9 +299,14 @@ public sealed class QuanLyKhachHangForm : Form
         if (!CoTheRoiTrang()) return;
         using var hopThoai = new OpenFileDialog { Filter = "Excel 97–2003 (*.xls)|*.xls", CheckFileExists = true };
         if (hopThoai.ShowDialog(this) != DialogResult.OK) return;
+        XuLyNhapExcel(hopThoai.FileName);
+    }
+
+    private void XuLyNhapExcel(string duongDan)
+    {
         try
         {
-            List<KhachHangDTO> cacKhach = XuatNhapDuLieuBUS.DocKhachHangTuExcel(hopThoai.FileName);
+            List<KhachHangDTO> cacKhach = XuatNhapDuLieuBUS.DocKhachHangTuExcel(duongDan);
             if (MessageBox.Show(this, $"Đã đọc và kiểm tra {cacKhach.Count} khách hàng. Nhập tất cả trong một giao dịch?\nChỉ thêm mới; không ghi đè khách hàng hay chứng từ hiện có.", "Xác nhận nhập", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             int soDong = bus.NhapKhachHang(cacKhach);
             duLieuBanDau = ChupDuLieu(); TaiDanhSach();
@@ -379,7 +395,12 @@ public sealed class QuanLyKhachHangForm : Form
 
     private void DienDuLieuDaChon()
     {
-        if (dangGanDuLieu || danhSach.SelectedItems.Count == 0) return;
+        if (dangGanDuLieu) return;
+        if (danhSach.SelectedItems.Count == 0)
+        {
+            BeginInvoke(() => { if (!IsDisposed && danhSach.SelectedItems.Count == 0 && dongDangChon != null && CoTheRoiTrang()) XoaDuLieuNhap(false); });
+            return;
+        }
         var dong = danhSach.SelectedItems[0];
         if (dong == dongDangChon) return;
         if (!CoTheRoiTrang())
@@ -393,6 +414,16 @@ public sealed class QuanLyKhachHangForm : Form
         if (dong.Tag is not KhachHangDTO khachHang) return;
         dongDangChon = dong;
 
+        lichSu.Items.Clear();
+        nhanLichSu.Text = "Lịch sử đặt vé · Khách đặt: " + khachHang.HoTen + " (không mặc định là hành khách)";
+        try
+        {
+            foreach (var ve in bus.DocLichSuDatVe(khachHang.MaKhachHang))
+                lichSu.Items.Add(new ListViewItem([ve.MaDatVe?.ToString() ?? "", ve.MaVe.ToString(), ve.SanBayDi + " → " + ve.SanBayDen, ve.NgayKhoiHanh?.ToString("dd/MM/yyyy") ?? "", ve.TenHangVe, ve.TrangThai, ve.TrangThaiChuyen, ve.TenHanhKhach]));
+            if (lichSu.Items.Count == 0) nhanLichSu.Text += " · Chưa có đơn đặt";
+        }
+        catch (Exception loi) { nhanLichSu.Text = "Chưa tải được lịch sử: " + loi.Message; }
+        nhanChiTiet.Text = "Chi tiết #" + khachHang.MaKhachHang;
         oMa.Text = khachHang.MaKhachHang.ToString();
         oHoTen.Text = khachHang.HoTen;
         oDienThoai.Text = khachHang.DienThoai;
@@ -416,6 +447,8 @@ public sealed class QuanLyKhachHangForm : Form
         }
         dongDangChon = null;
         dangGanDuLieu = false;
+        lichSu.Items.Clear(); nhanLichSu.Text = "Lịch sử đặt vé · Chọn một bản ghi để xem chi tiết";
+        nhanChiTiet.Text = "Chọn một bản ghi để xem chi tiết";
         oMa.Clear();
         oHoTen.Clear();
         oDienThoai.Clear();

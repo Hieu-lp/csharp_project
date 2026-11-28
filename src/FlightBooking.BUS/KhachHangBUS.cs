@@ -1,4 +1,4 @@
-using FlightBooking.DAO;
+﻿using FlightBooking.DAO;
 using FlightBooking.DTO;
 using System.Collections;
 using System.Net.Mail;
@@ -8,6 +8,8 @@ namespace FlightBooking.BUS;
 // BUS kiểm tra quy tắc khách hàng trước khi nhờ DAO truy cập database.
 public class KhachHangBUS
 {
+    public List<VeMayBayDTO> DocLichSuDatVe(int maKhach)
+        => maKhach > 0 ? new VeMayBayDAO().DocLichSuDatVe(maKhach) : new();
     private readonly KhachHangDAO dao = new();
 
     public ArrayList DocDSKhachHang()
