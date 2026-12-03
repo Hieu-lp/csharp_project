@@ -19,7 +19,7 @@ public sealed class ThongKeBUS
         {
             if(kq.Count>=1200)throw new ArgumentException("Thu hẹp biểu đồ dưới 100 năm.");
             if(loc.Nam.HasValue&&k.Year!=loc.Nam || loc.Thang.HasValue&&k.Month!=loc.Thang || loc.Quy.HasValue&&(k.Month-1)/3+1!=loc.Quy)continue;
-            kq.Add(new(k.ToString("MM/yyyy"),tong.GetValueOrDefault(k),0));
+            kq.Add(new(k.ToString("MM/yyyy", System.Globalization.CultureInfo.InvariantCulture),tong.GetValueOrDefault(k),0));
             if(k.Year==9999&&k.Month==12)break;
         }
         return kq;
