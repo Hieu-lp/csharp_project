@@ -1,4 +1,4 @@
-using FlightBooking.DTO;
+﻿using FlightBooking.DTO;
 using System.Collections;
 using System.Globalization;
 using System.Text.RegularExpressions;
@@ -96,6 +96,9 @@ public static class TimKiemArrayList
         {
             switch (tenTruong)
             {
+                case "LUONG": case "SALARY": return nhanVien.Luong;
+                case "DIACHI": case "ADDRESS": return nhanVien.DiaChi;
+                case "GIOITINH": case "GENDER": return nhanVien.GioiTinh;
                 case "EMPLOYEEID":
                 case "MANHANVIEN":
                     return nhanVien.MaNhanVien;

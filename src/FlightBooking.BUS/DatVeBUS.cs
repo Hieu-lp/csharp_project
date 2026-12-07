@@ -264,6 +264,24 @@ public sealed class DatVeBUS
     public int TaoDatVe(YeuCauDatVe yeuCau, string khoaTraCuu)
         => TaoDatVeChung(yeuCau, khoaTraCuu, null, null);
 
+    public int ThanhToanWebMoPhong(YeuCauDatVe yeuCau, string khoaTraCuu)
+    {
+        KiemTraDuGheThuCong(yeuCau);
+        return TaoDatVeChung(yeuCau, khoaTraCuu, null, null, thanhToanMoPhong: true);
+    }
+
+    public static void KiemTraDuGheThuCong(YeuCauDatVe yeuCau)
+    {
+        void KiemTra(IReadOnlyList<string>? ghe, string chang)
+        {
+            if (ghe?.Count != yeuCau.Quantity) throw new LoiDatVe($"{chang}: chọn đủ ghế cho {yeuCau.Quantity} hành khách.");
+            for (int i = 0; i < ghe.Count; i++)
+                if (string.IsNullOrWhiteSpace(ghe[i])) throw new LoiDatVe($"{chang}: hành khách {i + 1} chưa chọn ghế. Không tự động cấp ghế thay thế.");
+        }
+        KiemTra(yeuCau.Seats, "Lượt đi");
+        if (yeuCau.TripType == "RoundTrip") KiemTra(yeuCau.ReturnSeats, "Lượt về");
+    }
+
     public int TaoDatVeTaiQuay(YeuCauDatVe yeuCau, int maKhachHang, int maNhanVien, string khoaChongLap)
     {
         if (maKhachHang <= 0 || maNhanVien <= 0) throw new LoiDatVe("Chọn khách hàng và nhân viên tại quầy.");
@@ -273,12 +291,12 @@ public sealed class DatVeBUS
         return TaoDatVeChung(yeuCau, khoaChongLap, maKhachHang, maNhanVien);
     }
 
-    private int TaoDatVeChung(YeuCauDatVe yeuCau, string khoaTraCuu, int? khachTaiQuay, int? nhanVienTaiQuay)
+    private int TaoDatVeChung(YeuCauDatVe yeuCau, string khoaTraCuu, int? khachTaiQuay, int? nhanVienTaiQuay, bool thanhToanMoPhong = false)
     {
         // 1. Kiểm tra/chuẩn hóa DTO và giữ nguyên cấu trúc nội dung dùng để chống gửi lặp.
         KiemTraYeuCauDatVe(yeuCau, DateOnly.FromDateTime(ThoiDiemHienTai));
         var maBam = BamKhoa(khoaTraCuu);
-        var maBamNoiDung = BamChuoi((khachTaiQuay.HasValue ? $"counter:{khachTaiQuay}:{nhanVienTaiQuay}:" : "") + NoiDungChongGuiLap(yeuCau));
+        var maBamNoiDung = BamChuoi((thanhToanMoPhong ? "web-simulated-paid:v1:" : "") + (khachTaiQuay.HasValue ? $"counter:{khachTaiQuay}:{nhanVienTaiQuay}:" : "") + NoiDungChongGuiLap(yeuCau));
         return dao.TrongGiaoDich(duLieu =>
         {
             duLieu.KhoaYeuCau(maBam);
@@ -300,16 +318,28 @@ public sealed class DatVeBUS
             }
             // 2. Cả hai lượt dùng chung transaction; khóa chuyến theo ID tăng dần.
             KhoaChuyenTheoThuTu(duLieu, new[] { yeuCau.FlightId, yeuCau.ReturnFlightId ?? yeuCau.FlightId });
+            if (thanhToanMoPhong)
+            {
+                var cacChang = new List<(int Flight, IReadOnlyList<string> Seats, string Label)>
+                    { (yeuCau.FlightId, yeuCau.Seats!, "Lượt đi") };
+                if (yeuCau.TripType == "RoundTrip") cacChang.Add((yeuCau.ReturnFlightId!.Value, yeuCau.ReturnSeats!, "Lượt về"));
+                foreach (var chang in cacChang)
+                {
+                    var chuyen = duLieu.DocChuyenBay(chang.Flight);
+                    try { KiemTraGheDaChon(chuyen.TongSoGhe, duLieu.DocGheHieuLuc(chang.Flight), yeuCau.Quantity, chang.Seats); }
+                    catch (LoiDatVe loi) { throw new LoiDatVe($"{chang.Label} · chuyến #{chang.Flight}: {loi.Message}", loi); }
+                }
+            }
             var hienTai = ThoiDiemHienTai;
             var hanhTrinh = LapBaoGiaHanhTrinh(duLieu, yeuCau, hienTai, true);
             if (yeuCau.ExpectedTotal != hanhTrinh.TongTien)
                 throw new LoiDatVe("Giá hoặc giảm giá vừa thay đổi. Hãy tính lại giá trước khi xác nhận.");
             // 3. Chỉ ghi sau khi giá được tính lại và đối chiếu với giá đã xác nhận.
             int maKhachHang = khachTaiQuay ?? duLieu.ThemKhachDat(yeuCau.Customer);
-            int ma = TaoDatVeMotChang(duLieu, yeuCau, maKhachHang, maBamNoiDung, hienTai, hanhTrinh.LuotDi, maBam, nhanVienTaiQuay);
+            int ma = TaoDatVeMotChang(duLieu, yeuCau, maKhachHang, maBamNoiDung, hienTai, hanhTrinh.LuotDi, maBam, nhanVienTaiQuay, thanhToanMoPhong);
             if (hanhTrinh.LuotVe is not null)
             {
-                TaoDatVeMotChang(duLieu, yeuCau, maKhachHang, maBamNoiDung, hienTai, hanhTrinh.LuotVe, BamKhoa(KhoaLuotVe(khoaTraCuu)), nhanVienTaiQuay);
+                TaoDatVeMotChang(duLieu, yeuCau, maKhachHang, maBamNoiDung, hienTai, hanhTrinh.LuotVe, BamKhoa(KhoaLuotVe(khoaTraCuu)), nhanVienTaiQuay, thanhToanMoPhong);
             }
             return ma;
         });
@@ -337,7 +367,7 @@ public sealed class DatVeBUS
     }
 
     private static int TaoDatVeMotChang(DuLieuDatVe duLieu, YeuCauDatVe yeuCau, int maKhachHang,
-        string maBamNoiDung, DateTime hienTai, BaoGiaDatVeDTO baoGia, string maBamYeuCau, int? maNhanVien = null)
+        string maBamNoiDung, DateTime hienTai, BaoGiaDatVeDTO baoGia, string maBamYeuCau, int? maNhanVien = null, bool thanhToanMoPhong = false)
     {
         // Hàm nhận context đang có transaction, tuyệt đối không tự mở kết nối/commit lượt riêng.
         HashSet<string> gheHieuLuc = duLieu.DocGheHieuLuc(baoGia.ChuyenBay.MaChuyenBay);
@@ -345,8 +375,17 @@ public sealed class DatVeBUS
         if (gheHieuLuc.Count != baoGia.ChuyenBay.TongSoGhe - baoGia.ChuyenBay.SoGheCon)
             throw new LoiDatVe("Số liệu ghế không khớp số vé hiệu lực. Liên hệ nhóm quản lý.");
         var gheDaChon = baoGia.ChuyenBay.MaChuyenBay == yeuCau.FlightId ? yeuCau.Seats : yeuCau.ReturnSeats;
-        IReadOnlyList<string> danhSachGhe = gheDaChon == null ? CapGhe(baoGia.ChuyenBay.TongSoGhe, gheHieuLuc, yeuCau.Quantity)
-            : KiemTraGheDaChon(baoGia.ChuyenBay.TongSoGhe, gheHieuLuc, yeuCau.Quantity, gheDaChon);
+        IReadOnlyList<string> danhSachGhe;
+        try
+        {
+            danhSachGhe = gheDaChon == null ? CapGhe(baoGia.ChuyenBay.TongSoGhe, gheHieuLuc, yeuCau.Quantity)
+                : KiemTraGheDaChon(baoGia.ChuyenBay.TongSoGhe, gheHieuLuc, yeuCau.Quantity, gheDaChon);
+        }
+        catch (LoiDatVe loi)
+        {
+            string chang = baoGia.ChuyenBay.MaChuyenBay == yeuCau.FlightId ? "Lượt đi" : "Lượt về";
+            throw new LoiDatVe($"{chang} · chuyến #{baoGia.ChuyenBay.MaChuyenBay}: {loi.Message}", loi);
+        }
         duLieu.GiuGhe(baoGia.ChuyenBay.MaChuyenBay, yeuCau.Quantity);
         if (baoGia.MaGiamGia is int maGiamGia) duLieu.DungMaGiamGia(maGiamGia);
         int maDatVe = duLieu.ThemDatVe(maKhachHang, baoGia, hienTai, maNhanVien);
@@ -355,6 +394,8 @@ public sealed class DatVeBUS
         {
             duLieu.ThemHanhKhach(maDatVe, maHoaDon, baoGia, yeuCau.Passengers[i], danhSachGhe[i], hienTai);
         }
+        // Chỉ hóa đơn mới tạo trong transaction này được thanh toán mô phỏng.
+        if (thanhToanMoPhong) duLieu.ThanhToanMoPhongHoaDonMoi(maHoaDon, maDatVe, baoGia);
         duLieu.LuuYeuCau(maBamYeuCau, maBamNoiDung, maDatVe);
         return maDatVe;
     }
@@ -437,6 +478,18 @@ public sealed class DatVeBUS
         });
     }
 
+    public SoDoGheDTO DocSoDoGhe(int maChuyenBay, int maHangVe, int soNguoi)
+    {
+        return dao.DocDuLieu(d =>
+        {
+            var baoGia = LapBaoGia(d, maChuyenBay, maHangVe, soNguoi, null, ThoiDiemHienTai, false, canDuGhe: false);
+            var c = baoGia.ChuyenBay;
+            var daDat = d.DocGheHieuLuc(maChuyenBay); KiemTraSoDoGhe(c.TongSoGhe, daDat);
+            if (daDat.Count != c.TongSoGhe - c.SoGheCon) throw new LoiDatVe("Số liệu ghế không nhất quán. Hãy tải lại sơ đồ.");
+            return new SoDoGheDTO(c, CapGhe(c.TongSoGhe, new HashSet<string>(), c.TongSoGhe), daDat.ToList());
+        });
+    }
+
     public static void KiemTraSoDoGhe(int tongGhe, HashSet<string> daBan)
     {
         var hopLe=new HashSet<string>(CapGhe(tongGhe,new(),tongGhe),StringComparer.OrdinalIgnoreCase);
@@ -448,9 +501,13 @@ public sealed class DatVeBUS
         if (soNguoi < 1 || soNguoi > 9 || ghe.Count != soNguoi) throw new LoiDatVe("Số ghế đã chọn không khớp hành khách.");
         var hopLe = new HashSet<string>(CapGhe(tongGhe, new HashSet<string>(), tongGhe));
         var trung = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (string g in ghe)
-            if (!hopLe.Contains(g) || !trung.Add(g) || daBan.Contains(g))
-                throw new LoiDatVe("Ghế không hợp lệ, bị trùng hoặc vừa được đặt. Hãy xem/chọn lại ghế; hệ thống không tự đổi ghế.");
+        for (int i = 0; i < ghe.Count; i++)
+        {
+            string g = ghe[i];
+            if (string.IsNullOrWhiteSpace(g) || !hopLe.Contains(g)) throw new LoiDatVe($"Hành khách {i + 1}: ghế '{g}' không nằm trong sơ đồ chuyến bay. Chọn lại ghế.");
+            if (!trung.Add(g)) throw new LoiDatVe($"Hành khách {i + 1}: ghế {g} đã được hành khách khác trong đơn chọn.");
+            if (daBan.Contains(g)) throw new LoiDatVe($"Hành khách {i + 1}: ghế {g} vừa được đặt. Hãy chọn lại; hệ thống không tự đổi ghế.");
+        }
         return ghe;
     }
 

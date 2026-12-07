@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 
 namespace FlightBooking.DTO;
 
@@ -24,6 +24,10 @@ public class VeMayBayDTO
 
     [JsonPropertyName("Status")]
     public string TrangThai { get; set; } = "ISSUED"; // ISSUED hoặc CANCELLED
+
+    public int? MaKhachDat { get; set; }
+    public string TenKhachDat { get; set; } = "";
+    public string TrangThaiChuyen { get; set; } = "";
 
     // Các thuộc tính mở rộng phục vụ hiển thị trên giao diện
     [JsonPropertyName("ClassName")]

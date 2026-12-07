@@ -343,7 +343,7 @@ public static class TimKiemQuanLy
     public static readonly string[] TruongSanBay = { "Mã", "Tên", "Thành phố" };
     public static readonly string[] TruongChuyenBay =
     {
-        "Mã", "Nơi đi", "Nơi đến", "Ngày đi", "Ngày đến", "Tổng ghế",
+        "Mã", "Sân bay đi", "Sân bay đến", "Nơi đi", "Nơi đến", "Ngày đi", "Ngày đến", "Tổng ghế",
         "Đã bán", "Còn ghế", "Doanh thu", "Trạng thái"
     };
     public static readonly string[] TruongHangVe = { "Mã", "Chuyến", "Tên", "Giá", "Hành lý" };
@@ -366,6 +366,8 @@ public static class TimKiemQuanLy
             switch (truong)
             {
                 case "Mã": return chuyenBay.MaChuyenBay;
+                case "Sân bay đi": return chuyenBay.SanBayDi;
+                case "Sân bay đến": return chuyenBay.SanBayDen;
                 case "Nơi đi": return chuyenBay.ThanhPhoDi;
                 case "Nơi đến": return chuyenBay.ThanhPhoDen;
                 case "Ngày đi": return chuyenBay.NgayKhoiHanh;

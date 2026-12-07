@@ -44,6 +44,8 @@ internal static class CounterReadChecks
         form.Close();
         using var tickets=new QuanLyVeForm();tickets.Show(host);Application.DoEvents();
         var list=Doc<ListView>(tickets,"danhSach");
+        check(list.Items.Count == 0, "ticket screen starts with no tickets until a scope is selected");
+        ((Button)All(tickets).Single(x => x is Button && x.Text == "Hiện tất cả")).PerformClick();
         var ids=list.Items.Cast<ListViewItem>().Select(x=>((VeMayBayDTO)x.Tag!).MaVe).ToArray();
         using(var count=new SqlCommand("SELECT COUNT(*) FROM dbo.TICKET",sql))
             check(ids.Length==Convert.ToInt32(count.ExecuteScalar()) && ids.Distinct().Count()==ids.Length,"GUI ticket list contains one row per SQL ticket, no join duplicates");
@@ -56,7 +58,7 @@ internal static class CounterReadChecks
         var advanced=Doc<BoLocNangCao>(tickets,"locNangCao");Doc<CheckBox[]>(advanced,"dung")[0].Checked=true;
         var fields=Doc<ComboBox[]>(advanced,"truong")[0];
         fields.SelectedItem=fields.Items.Cast<string>().Single(x=>x.EndsWith("|MaDatVe"));
-        Doc<TextBox[]>(advanced,"giaTri")[0].Text=target.MaDatVe!.Value.ToString();
+        Doc<GiaTriLoc[]>(advanced,"giaTri")[0].Text=target.MaDatVe!.Value.ToString();
         Doc<Button>(tickets,"nutTimKiem").PerformClick();
         using(var expected=new SqlCommand("SELECT COUNT(*) FROM dbo.BOOKING_DETAIL WHERE booking_id=@id",sql))
         {

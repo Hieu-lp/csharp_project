@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 
 namespace FlightBooking.DTO;
 
@@ -17,6 +17,10 @@ public class NhanVienDTO
     public string ChucVu { get; set; } = string.Empty;
     [JsonPropertyName("HireDate")]
     public DateTime NgayVaoLam { get; set; }
+
+    public decimal? Luong { get; set; }
+    public string? DiaChi { get; set; }
+    public string? GioiTinh { get; set; }
 
     // Database mặc định ACTIVE và chỉ nhận ACTIVE hoặc INACTIVE.
     [JsonPropertyName("Status")]

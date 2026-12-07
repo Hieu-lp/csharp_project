@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using FlightBooking.BUS;
 using FlightBooking.DTO;
 using Microsoft.Data.SqlClient;
@@ -12,6 +12,7 @@ public sealed class QuanLyMaGiamGiaForm : Form
     private readonly MaGiamGiaBUS bus = new();
 
     private readonly TextBox oMa = TaoONhap(chiDoc: true);
+    private readonly Label nhanChiTiet = GiaoDien.TaoNhan("Chọn một bản ghi để xem chi tiết", 10, true);
     private readonly TextBox oMaGiamGia = TaoONhap();
     private readonly TextBox oMoTa = new() { Multiline = true, Height = 54, ScrollBars = ScrollBars.Vertical };
     private readonly ComboBox oLoaiGiam = new() { DropDownStyle = ComboBoxStyle.DropDownList };
@@ -87,7 +88,9 @@ public sealed class QuanLyMaGiamGiaForm : Form
         }, 0, 0);
         khungChinh.Controls.Add(TaoVungTimKiem(), 0, 1);
         var vungNhap = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty };
-        vungNhap.Controls.Add(TaoTruongNhap());
+        var nhap = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1 };
+        nhap.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        nhap.Controls.Add(nhanChiTiet); nhap.Controls.Add(TaoTruongNhap()); vungNhap.Controls.Add(nhap);
         khungChinh.Controls.Add(vungNhap, 0, 2);
         // Nút và thông báo nằm ngoài vùng cuộn của các trường nhập.
         khungChinh.RowStyles[2] = new RowStyle(SizeType.Percent, 45);
@@ -217,6 +220,7 @@ public sealed class QuanLyMaGiamGiaForm : Form
         if (!CoTheRoiTrang()) return;
         try
         {
+            XoaDuLieuNhap(false); danhSach.Items.Clear();
             HienThiDanhSach(bus.DocDSMaGiamGia());
             thongBao.Text = $"Đang hiển thị {danhSach.Items.Count} mã giảm giá.";
         }
@@ -311,7 +315,12 @@ public sealed class QuanLyMaGiamGiaForm : Form
 
     private void DienDuLieuDaChon()
     {
-        if (dangGanDuLieu || danhSach.SelectedItems.Count == 0) return;
+        if (dangGanDuLieu) return;
+        if (danhSach.SelectedItems.Count == 0)
+        {
+            BeginInvoke(() => { if (!IsDisposed && danhSach.SelectedItems.Count == 0 && dongDangChon != null && CoTheRoiTrang()) XoaDuLieuNhap(false); });
+            return;
+        }
         var dong = danhSach.SelectedItems[0];
         if (dong == dongDangChon) return;
         if (!CoTheRoiTrang())
@@ -324,6 +333,7 @@ public sealed class QuanLyMaGiamGiaForm : Form
         }
         if (dong.Tag is not MaGiamGiaQuanLyDTO maGiamGia) return;
         dongDangChon = dong;
+        nhanChiTiet.Text = "Chi tiết #" + maGiamGia.MaGiamGia;
         oMa.Text = maGiamGia.MaGiamGia.ToString();
         oMaGiamGia.Text = maGiamGia.Ma;
         oMoTa.Text = maGiamGia.MoTa;
@@ -354,6 +364,7 @@ public sealed class QuanLyMaGiamGiaForm : Form
         }
         dongDangChon = null;
         dangGanDuLieu = false;
+        nhanChiTiet.Text = "Chọn một bản ghi để xem chi tiết";
         oMa.Clear();
         oMaGiamGia.Clear();
         oMoTa.Clear();

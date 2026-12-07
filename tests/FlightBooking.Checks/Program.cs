@@ -31,6 +31,21 @@ Reject(()=>DatVeBUS.KiemTraGheDaChon(6,new(),2,new[]{"1A","1A"}),"confirmed dupl
 Reject(()=>DatVeBUS.KiemTraGheDaChon(6,new(),1,new[]{"2A"}),"confirmed seat outside capacity rejected");
 Reject(()=>DatVeBUS.KiemTraGheDaChon(6,new(),2,new[]{"1A"}),"confirmed seat count must match passengers");
 Reject(()=>DatVeBUS.KiemTraSoDoGhe(2,new(){"1A","2A"}),"legacy seat outside physical map blocks new booking without mutation");
+for (int n = 1; n <= 3; n++)
+{
+    var manual = new YeuCauDatVe { Quantity = n, Seats = Enumerable.Range(0,n).Select(i => "1" + (char)('A'+i)).ToList() };
+    DatVeBUS.KiemTraDuGheThuCong(manual); Check(true, $"manual web seats accept {n} passengers");
+    manual.TripType="RoundTrip";
+    Reject(() => DatVeBUS.KiemTraDuGheThuCong(manual), $"manual return seats required for {n} passengers");
+    manual.ReturnSeats=manual.Seats.ToList();
+    DatVeBUS.KiemTraDuGheThuCong(manual); Check(true, $"return uses separate seat list for {n} passengers");
+    manual.ReturnSeats[n-1]=" ";
+    Reject(() => DatVeBUS.KiemTraDuGheThuCong(manual), $"blank return seat cannot fall back to auto for {n} passengers");
+}
+Reject(() => new DatVeBUS("").ThanhToanWebMoPhong(new YeuCauDatVe(), "unused"), "missing manual seats rejected before any SQL connection");
+Check(DatVeBUS.CapGhe(7,new(),7).Last()=="2A", "partial final row follows actual capacity");
+try { DatVeBUS.KiemTraGheDaChon(7,new(){"1B"},2,new[]{"1A","1B"}); throw new Exception("Expected occupied seat error"); }
+catch(LoiDatVe e) { Check(e.Message.Contains("2") && e.Message.Contains("1B"), "lost seat identifies passenger and seat"); }
 var hashSeat=new YeuCauDatVe();var legacyHash=DatVeBUS.NoiDungChongGuiLap(hashSeat);
 Check(!legacyHash.Contains("Seats"),"legacy payload contract remains unchanged when seats absent");
 hashSeat.Seats=new(){"1A"};var firstHash=DatVeBUS.NoiDungChongGuiLap(hashSeat);hashSeat.Seats[0]="1B";

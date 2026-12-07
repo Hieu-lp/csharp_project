@@ -1,4 +1,4 @@
-using FlightBooking.DTO;
+﻿using FlightBooking.DTO;
 using Microsoft.Data.SqlClient;
 using System.Data;
 
@@ -7,7 +7,7 @@ namespace FlightBooking.DAO;
 // DAO chứa SQL và ánh xạ bảng EMPLOYEE thành NhanVienDTO.
 public class NhanVienDAO
 {
-    private const string CacCot = "employee_id, full_name, phone, email, position, hire_date, status";
+    private const string CacCot = "employee_id, full_name, phone, email, position, hire_date, status, salary, address, gender";
 
     // Đọc toàn bộ nhân viên, mỗi dòng SQL thành một DTO.
     public List<NhanVienDTO> DocDSNhanVien()
@@ -63,8 +63,8 @@ public class NhanVienDAO
     public bool ThemNhanVien(NhanVienDTO nhanVien)
     {
         const string cauSQL = """
-            INSERT INTO dbo.EMPLOYEE(full_name, phone, email, position, hire_date, status)
-            VALUES (@FullName, @Phone, @Email, @Position, @HireDate, @Status);
+            INSERT INTO dbo.EMPLOYEE(full_name, phone, email, position, hire_date, status, salary, address, gender)
+            VALUES (@FullName, @Phone, @Email, @Position, @HireDate, @Status, @Salary, @Address, @Gender);
             """;
         using SqlConnection ketNoi = MyConnection.CreateConnection();
         using var lenhSQL = new SqlCommand(cauSQL, ketNoi);
@@ -79,7 +79,7 @@ public class NhanVienDAO
         const string cauSQL = """
             UPDATE dbo.EMPLOYEE
             SET full_name = @FullName, phone = @Phone, email = @Email,
-                position = @Position, hire_date = @HireDate, status = @Status
+                position = @Position, hire_date = @HireDate, status = @Status, salary = @Salary, address = @Address, gender = @Gender
             WHERE employee_id = @EmployeeId;
             """;
         using SqlConnection ketNoi = MyConnection.CreateConnection();
@@ -109,6 +109,10 @@ public class NhanVienDAO
         lenhSQL.Parameters.Add("@Email", SqlDbType.VarChar, 100).Value = nhanVien.Email;
         lenhSQL.Parameters.Add("@Position", SqlDbType.NVarChar, 50).Value = nhanVien.ChucVu;
         lenhSQL.Parameters.Add("@HireDate", SqlDbType.Date).Value = nhanVien.NgayVaoLam.Date;
+        var luong = lenhSQL.Parameters.Add("@Salary", SqlDbType.Decimal);
+        luong.Precision = 18; luong.Scale = 2; luong.Value = (object?)nhanVien.Luong ?? DBNull.Value;
+        lenhSQL.Parameters.Add("@Address", SqlDbType.NVarChar, 255).Value = (object?)nhanVien.DiaChi ?? DBNull.Value;
+        lenhSQL.Parameters.Add("@Gender", SqlDbType.NVarChar, 10).Value = (object?)nhanVien.GioiTinh ?? DBNull.Value;
         lenhSQL.Parameters.Add("@Status", SqlDbType.VarChar, 20).Value = nhanVien.TrangThai;
     }
 
@@ -121,6 +125,9 @@ public class NhanVienDAO
         Email = docDuLieu.GetString(docDuLieu.GetOrdinal("email")),
         ChucVu = docDuLieu.GetString(docDuLieu.GetOrdinal("position")),
         NgayVaoLam = docDuLieu.GetDateTime(docDuLieu.GetOrdinal("hire_date")),
+        Luong = docDuLieu.IsDBNull(docDuLieu.GetOrdinal("salary")) ? null : docDuLieu.GetDecimal(docDuLieu.GetOrdinal("salary")),
+        DiaChi = docDuLieu.IsDBNull(docDuLieu.GetOrdinal("address")) ? null : docDuLieu.GetString(docDuLieu.GetOrdinal("address")),
+        GioiTinh = docDuLieu.IsDBNull(docDuLieu.GetOrdinal("gender")) ? null : docDuLieu.GetString(docDuLieu.GetOrdinal("gender")),
         TrangThai = docDuLieu.GetString(docDuLieu.GetOrdinal("status"))
     };
 }

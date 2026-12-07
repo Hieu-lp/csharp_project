@@ -1,4 +1,4 @@
-using FlightBooking.DTO;
+﻿using FlightBooking.DTO;
 using Microsoft.Data.SqlClient;
 using System.Data;
 
@@ -14,7 +14,7 @@ public class VeMayBayDAO
                fc.class_name, COALESCE(id.unit_price, bd.price) AS price,
                f.departure_date, f.departure_time,
                dep.airport_name AS dep_airport, arr.airport_name AS arr_airport,
-               bd.passenger_full_name, bd.passenger_id_card, bd.booking_id,inv.status AS invoice_status
+               bd.passenger_full_name, bd.passenger_id_card, bd.booking_id,inv.status AS invoice_status, b.customer_id, c.full_name AS contact_name, f.status AS flight_status
         FROM dbo.TICKET t
         JOIN dbo.FLIGHT f ON t.flight_id = f.flight_id
         JOIN dbo.FARE_CLASS fc ON t.fare_id = fc.fare_id AND t.flight_id = fc.flight_id
@@ -22,6 +22,8 @@ public class VeMayBayDAO
         LEFT JOIN dbo.AIRPORT arr ON f.arrival_airport_id = arr.airport_id
         LEFT JOIN dbo.BOOKING_DETAIL bd ON t.ticket_id = bd.ticket_id
         LEFT JOIN dbo.INVOICE_DETAIL id ON id.ticket_id=t.ticket_id
+        LEFT JOIN dbo.BOOKING b ON b.booking_id=bd.booking_id
+        LEFT JOIN dbo.CUSTOMER c ON c.customer_id=b.customer_id
         LEFT JOIN dbo.INVOICE inv ON inv.booking_id=bd.booking_id
         """;
 
@@ -64,6 +66,15 @@ public class VeMayBayDAO
         return ketQua;
     }
 
+    public List<VeMayBayDTO> DocLichSuDatVe(int maKhach)
+    {
+        using var ketNoi = MyConnection.CreateConnection();
+        using var lenh = new SqlCommand(TruyVanVe + " WHERE b.customer_id=@customer ORDER BY f.departure_date DESC,t.ticket_id", ketNoi);
+        lenh.Parameters.Add("@customer", SqlDbType.Int).Value = maKhach;
+        ketNoi.Open(); using var doc = lenh.ExecuteReader(); var ds = new List<VeMayBayDTO>();
+        while (doc.Read()) ds.Add(ChuyenDoiVe(doc)); return ds;
+    }
+
     public bool HuyDonChuaVe(int maVe)
     {
         // Không hủy rời một vé đã nằm trong Booking/Invoice: phải hủy cả đơn UNPAID.
@@ -83,6 +94,9 @@ public class VeMayBayDAO
     {
         return new VeMayBayDTO
         {
+            MaKhachDat = doc.IsDBNull(doc.GetOrdinal("customer_id")) ? null : doc.GetInt32(doc.GetOrdinal("customer_id")),
+            TenKhachDat = doc.IsDBNull(doc.GetOrdinal("contact_name")) ? "" : doc.GetString(doc.GetOrdinal("contact_name")),
+            TrangThaiChuyen = doc.GetString(doc.GetOrdinal("flight_status")),
             MaVe = doc.GetInt32(doc.GetOrdinal("ticket_id")),
             MaChuyenBay = doc.GetInt32(doc.GetOrdinal("flight_id")),
             MaHangVe = doc.GetInt32(doc.GetOrdinal("fare_id")),

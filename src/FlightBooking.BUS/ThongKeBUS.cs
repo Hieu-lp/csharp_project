@@ -47,6 +47,24 @@ public sealed class ThongKeBUS
         if(khac>0)kq.Add(new("Khác",khac,khac/tong*100));return kq;
     }
 
+    public static List<DiemBieuDoDTO> DiemTheoNhom(IEnumerable<MaTranDoanhThuDTO> rows)
+    {
+        // Mã + tên giữ hai khách/nhân viên trùng tên thành hai nhóm riêng.
+        return rows.GroupBy(r => (r.Ma, r.Ten)).OrderByDescending(g => g.Sum(x => x.Tong))
+            .Select(g => new DiemBieuDoDTO(g.Key.Ma + " · " + g.Key.Ten, g.Sum(x => x.Tong), 0)).ToList();
+    }
+    public static List<DiemBieuDoDTO> TyTrong(IEnumerable<DiemBieuDoDTO> rows)
+    {
+        var ds = rows.ToList();
+        if (ds.Any(x => x.GiaTri < 0)) throw new ArgumentException("Không dùng biểu đồ tròn cho doanh thu âm.");
+        decimal tong = ds.Sum(x => x.GiaTri); if (tong == 0) return new();
+        var sap = ds.Where(x => x.GiaTri > 0).OrderByDescending(x => x.GiaTri).ToList();
+        var kq = sap.Take(6).Select(x => x with { TyLe = x.GiaTri / tong * 100 }).ToList();
+        decimal khac = sap.Skip(6).Sum(x => x.GiaTri);
+        if (khac > 0) kq.Add(new("Khác", khac, khac / tong * 100));
+        return kq;
+    }
+
     public static void KiemTraBoLoc(BoLocThongKeDTO boLoc)
     {
         if (boLoc.TuNgay.HasValue && boLoc.DenNgay.HasValue && boLoc.TuNgay.Value.Date > boLoc.DenNgay.Value.Date)

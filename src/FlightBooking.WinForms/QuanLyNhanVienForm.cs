@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using FlightBooking.BUS;
 using FlightBooking.DTO;
 using Microsoft.Data.SqlClient;
@@ -9,11 +9,16 @@ namespace FlightBooking.WinForms;
 public sealed class QuanLyNhanVienForm : Form
 {
     private readonly NhanVienBUS bus = new();
+    private readonly Label nhanChiTiet = GiaoDien.TaoNhan("Chọn một bản ghi để xem chi tiết", 10, true);
     private readonly TextBox oMa = TaoONhap(chiDoc: true);
     private readonly TextBox oHoTen = TaoONhap();
     private readonly TextBox oDienThoai = TaoONhap();
     private readonly TextBox oEmail = TaoONhap();
     private readonly TextBox oChucVu = TaoONhap();
+    private readonly NumericUpDown oLuong = new() { Minimum = 0, Maximum = 9999999999999999.99m, DecimalPlaces = 2, ThousandsSeparator = true };
+    private readonly CheckBox coLuong = new() { Text = "Đã có thông tin lương", AutoSize = true };
+    private readonly TextBox oDiaChi = TaoONhap();
+    private readonly ComboBox oGioiTinh = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly TextBox oTimKiem = TaoONhap();
     private readonly DateTimePicker oNgayVaoLam = new()
     {
@@ -42,6 +47,8 @@ public sealed class QuanLyNhanVienForm : Form
         Font = new Font("Segoe UI", 10F);
         BackColor = GiaoDien.MauNen;
         ForeColor = GiaoDien.MauChu;
+        oGioiTinh.Items.AddRange(["Chưa xác định", "Nam", "Nữ", "Khác"]); oGioiTinh.SelectedIndex = 0;
+        coLuong.CheckedChanged += (_, _) => oLuong.Enabled = coLuong.Checked; oLuong.Enabled = false;
         oTrangThai.Items.AddRange(["ACTIVE", "INACTIVE"]);
         oTrangThai.SelectedIndex = 0;
 
@@ -76,7 +83,9 @@ public sealed class QuanLyNhanVienForm : Form
         }, 0, 0);
         khungChinh.Controls.Add(TaoVungTimKiem(), 0, 1);
         var vungNhap = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty };
-        vungNhap.Controls.Add(TaoTruongNhap());
+        var nhap = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1 };
+        nhap.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        nhap.Controls.Add(nhanChiTiet); nhap.Controls.Add(TaoTruongNhap()); vungNhap.Controls.Add(nhap);
         khungChinh.Controls.Add(vungNhap, 0, 2);
         // Nút và thông báo nằm ngoài vùng cuộn của các trường nhập.
         khungChinh.RowStyles[2] = new RowStyle(SizeType.Percent, 45);
@@ -112,7 +121,7 @@ public sealed class QuanLyNhanVienForm : Form
             Dock = DockStyle.Top,
             AutoSize = true,
             ColumnCount = 4,
-            RowCount = 4,
+            RowCount = 6,
             Margin = new Padding(0),
             Padding = new Padding(0, 0, 0, 8)
         };
@@ -120,7 +129,7 @@ public sealed class QuanLyNhanVienForm : Form
         cacTruong.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 37));
         cacTruong.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 13));
         cacTruong.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 37));
-        for (int dong = 0; dong < 4; dong++) cacTruong.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        for (int dong = 0; dong < 6; dong++) cacTruong.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         ThemTruong(cacTruong, 0, 0, "Mã nhân viên:", oMa);
         ThemTruong(cacTruong, 0, 2, "Họ và tên:", oHoTen);
@@ -129,6 +138,10 @@ public sealed class QuanLyNhanVienForm : Form
         ThemTruong(cacTruong, 2, 0, "Chức vụ:", oChucVu);
         ThemTruong(cacTruong, 2, 2, "Ngày vào làm:", oNgayVaoLam);
         ThemTruong(cacTruong, 3, 0, "Trạng thái:", oTrangThai);
+        ThemTruong(cacTruong, 3, 2, "Giới tính:", oGioiTinh);
+        ThemTruong(cacTruong, 4, 0, "Lương (VND):", oLuong);
+        ThemTruong(cacTruong, 4, 2, "", coLuong);
+        ThemTruong(cacTruong, 5, 0, "Địa chỉ:", oDiaChi);
         return cacTruong;
     }
 
@@ -156,6 +169,9 @@ public sealed class QuanLyNhanVienForm : Form
         ThemCot(nameof(NhanVienDTO.Email), "Email", 22);
         ThemCot(nameof(NhanVienDTO.ChucVu), "Chức vụ", 15);
         ThemCot(nameof(NhanVienDTO.NgayVaoLam), "Ngày vào làm", 11);
+        ThemCot(nameof(NhanVienDTO.Luong), "Lương (VND)", 14);
+        ThemCot(nameof(NhanVienDTO.DiaChi), "Địa chỉ", 24);
+        ThemCot(nameof(NhanVienDTO.GioiTinh), "Giới tính", 10);
         ThemCot(nameof(NhanVienDTO.TrangThai), "Trạng thái", 10);
     }
 
@@ -181,6 +197,7 @@ public sealed class QuanLyNhanVienForm : Form
         if (!CoTheRoiTrang()) return;
         try
         {
+            XoaDuLieuNhap(false); danhSach.Items.Clear();
             HienThiDanhSach(bus.DocDSNhanVien());
             thongBao.Text = $"Đang hiển thị {danhSach.Items.Count} nhân viên.";
         }
@@ -264,13 +281,21 @@ public sealed class QuanLyNhanVienForm : Form
         DienThoai = oDienThoai.Text,
         Email = oEmail.Text,
         ChucVu = oChucVu.Text,
+        Luong = coLuong.Checked ? oLuong.Value : null,
+        DiaChi = oDiaChi.Text,
+        GioiTinh = oGioiTinh.SelectedIndex == 0 ? null : oGioiTinh.Text,
         NgayVaoLam = oNgayVaoLam.Value.Date,
         TrangThai = oTrangThai.Text
     };
 
     private void DienDuLieuDaChon()
     {
-        if (dangGanDuLieu || danhSach.SelectedItems.Count == 0) return;
+        if (dangGanDuLieu) return;
+        if (danhSach.SelectedItems.Count == 0)
+        {
+            BeginInvoke(() => { if (!IsDisposed && danhSach.SelectedItems.Count == 0 && dongDangChon != null && CoTheRoiTrang()) XoaDuLieuNhap(false); });
+            return;
+        }
         var dong = danhSach.SelectedItems[0];
         if (dong == dongDangChon) return;
         if (!CoTheRoiTrang())
@@ -283,11 +308,15 @@ public sealed class QuanLyNhanVienForm : Form
         }
         if (dong.Tag is not NhanVienDTO nhanVien) return;
         dongDangChon = dong;
+        nhanChiTiet.Text = "Chi tiết #" + nhanVien.MaNhanVien;
         oMa.Text = nhanVien.MaNhanVien.ToString();
         oHoTen.Text = nhanVien.HoTen;
         oDienThoai.Text = nhanVien.DienThoai;
         oEmail.Text = nhanVien.Email;
         oChucVu.Text = nhanVien.ChucVu;
+        coLuong.Checked = nhanVien.Luong.HasValue; oLuong.Value = nhanVien.Luong ?? 0;
+        oDiaChi.Text = nhanVien.DiaChi ?? "";
+        oGioiTinh.SelectedIndex = nhanVien.GioiTinh == "Nam" ? 1 : nhanVien.GioiTinh == "Nu" ? 2 : nhanVien.GioiTinh == "Khác" ? 3 : 0;
         oNgayVaoLam.Value = nhanVien.NgayVaoLam;
         oTrangThai.Text = nhanVien.TrangThai;
         duLieuBanDau = ChupDuLieu();
@@ -305,11 +334,13 @@ public sealed class QuanLyNhanVienForm : Form
         }
         dongDangChon = null;
         dangGanDuLieu = false;
+        nhanChiTiet.Text = "Chọn một bản ghi để xem chi tiết";
         oMa.Clear();
         oHoTen.Clear();
         oDienThoai.Clear();
         oEmail.Clear();
-        oChucVu.Clear();
+        oChucVu.Clear(); coLuong.Checked = false; oLuong.Value = 0; oDiaChi.Clear(); oGioiTinh.SelectedIndex = 0;
+        thongBao.Text = "Chọn một bản ghi để xem chi tiết";
         oNgayVaoLam.Value = DateTime.Today;
         oTrangThai.SelectedIndex = 0;
         oHoTen.Focus();
@@ -391,6 +422,8 @@ public sealed class QuanLyNhanVienForm : Form
                 dong.SubItems.Add(nhanVien.Email);
                 dong.SubItems.Add(nhanVien.ChucVu);
                 dong.SubItems.Add(nhanVien.NgayVaoLam.ToString("dd/MM/yyyy"));
+                dong.SubItems.Add(nhanVien.Luong?.ToString("N2") ?? "Chưa xác định");
+                dong.SubItems.Add(nhanVien.DiaChi ?? ""); dong.SubItems.Add(nhanVien.GioiTinh == "Nu" ? "Nữ" : nhanVien.GioiTinh ?? "Chưa xác định");
                 dong.SubItems.Add(nhanVien.TrangThai == "ACTIVE" ? "Đang làm việc" : "Ngừng làm việc");
                 dong.Tag = nhanVien;
                 danhSach.Items.Add(dong);

@@ -11,6 +11,10 @@ namespace FlightBooking.WinForms;
 public sealed class QuanLyVeForm : Form
 {
     private readonly VeMayBayBUS bus = new();
+    private readonly ComboBox chonChuyen = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 560 };
+    private readonly Label phamVi = new() { AutoSize = true, Text = "Chọn chuyến bay để xem vé" };
+    private bool ganChuyen, tatCaVe;
+    private int? maChuyenDangXem;
     private ArrayList danhSachGoc = new();
     private readonly BoLocNangCao locNangCao = new(["Mã vé|MaVe", "Mã Booking|MaDatVe", "Hành khách|TenHanhKhach", "Giấy tờ|SoGiayTo", "Chuyến bay|MaChuyenBay", "Hạng vé|TenHangVe", "Ghế|SoGhe", "Ngày bay|NgayKhoiHanh", "Giá vé|GiaVe", "Trạng thái vé|TrangThai"]);
 
@@ -93,18 +97,18 @@ public sealed class QuanLyVeForm : Form
             Margin = new Padding(3, 0, 3, 14)
         };
         khungChinh.Controls.Add(tieuDe, 0, 0);
-        var vungTim = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, RowCount = 2 };
-        vungTim.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        vungTim.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        vungTim.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        vungTim.Controls.Add(TaoVungTimKiem(), 0, 0);
+        var vungTim = GiaoDien.TaoBang();
+        GiaoDien.ThemDong(vungTim, TaoVungTimKiem());
         var nutNangCao = new CheckBox { Text = "Tìm kiếm nâng cao", AutoSize = true };
-        var khungNangCao = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, RowCount = 2 };
-        khungNangCao.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         locNangCao.Visible = false;
-        nutNangCao.CheckedChanged += (_, _) => locNangCao.Visible = nutNangCao.Checked;
-        khungNangCao.Controls.AddRange([nutNangCao, locNangCao]);
-        vungTim.Controls.Add(khungNangCao, 0, 1);
+        nutNangCao.CheckedChanged += (_, _) =>
+        {
+            locNangCao.Visible = nutNangCao.Checked;
+            vungTim.RowStyles[2] = new RowStyle(nutNangCao.Checked ? SizeType.AutoSize : SizeType.Absolute, 0);
+        };
+        GiaoDien.ThemDong(vungTim, nutNangCao);
+        GiaoDien.ThemDong(vungTim, locNangCao);
+        vungTim.RowStyles[2] = new RowStyle(SizeType.Absolute, 0);
         khungChinh.Controls.Add(vungTim, 0, 1);
 
         var vungChiTiet = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty };
@@ -127,10 +131,14 @@ public sealed class QuanLyVeForm : Form
         {
             Dock = DockStyle.Fill,
             AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             WrapContents = true,
             Margin = new Padding(0, 0, 0, 12)
         };
 
+        vung.Controls.Add(chonChuyen);
+        vung.Controls.Add(GiaoDien.TaoNut("Hiện tất cả", () => { tatCaVe = true; maChuyenDangXem = null; ganChuyen = true; chonChuyen.SelectedIndex = -1; ganChuyen = false; TaiDanhSach(); return Task.CompletedTask; }));
+        vung.Controls.Add(phamVi); vung.SetFlowBreak(phamVi, true);
         vung.Controls.Add(new Label
         {
             AutoSize = true,
@@ -198,6 +206,7 @@ public sealed class QuanLyVeForm : Form
         {
             Dock = DockStyle.Fill,
             AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             WrapContents = true,
             Margin = new Padding(0, 0, 0, 8)
         };
@@ -245,6 +254,12 @@ public sealed class QuanLyVeForm : Form
 
     private void GanSuKien()
     {
+        chonChuyen.SelectedIndexChanged += (_, _) =>
+        {
+            if (ganChuyen) return;
+            maChuyenDangXem = chonChuyen.SelectedValue is int ma ? ma : null;
+            tatCaVe = false; TaiDanhSach();
+        };
         locNangCao.YeuCauTimKiem += (_,_) => ThucHienTimKiem();
         nutTimKiem.Click += (_, _) => ThucHienTimKiem();
         oTimKiem.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; ThucHienTimKiem(); } };
@@ -270,9 +285,21 @@ public sealed class QuanLyVeForm : Form
         {
             thongBao.ForeColor = GiaoDien.MauChuPhu;
             thongBao.Text = "Đang tải dữ liệu...";
-            danhSachGoc = bus.DocDSVe();
-            HienThiDanhSach(danhSachGoc);
-            thongBao.Text = $"Đã tải {danhSachGoc.Count} vé máy bay.";
+            danhSachGoc = new ArrayList(); HienThiDanhSach(danhSachGoc);
+            phamVi.Text = tatCaVe ? "Tất cả vé" : maChuyenDangXem is int idTruoc ? $"Vé của chuyến #{idTruoc}" : "Chọn chuyến bay để xem vé";
+            ganChuyen = true;
+            try
+            {
+                var chuyen = new QuanLyBUS().DocDSChuyenBay().Cast<QuanLyChuyenBayDTO>().Select(m => new LuaChonBanGhi(m.ChuyenBay.MaChuyenBay,
+                    $"#{m.ChuyenBay.MaChuyenBay} · {m.ChuyenBay.ThanhPhoDi} → {m.ChuyenBay.ThanhPhoDen} · {m.ChuyenBay.ThoiDiemKhoiHanh:dd/MM/yyyy HH:mm}")).ToList();
+                GiaoDien.GanDuLieu(chonChuyen, chuyen); chonChuyen.SelectedValue = maChuyenDangXem ?? -1;
+                if (chonChuyen.SelectedIndex < 0 && maChuyenDangXem.HasValue) maChuyenDangXem = null;
+            }
+            finally { ganChuyen = false; }
+            danhSachGoc = tatCaVe ? bus.DocDSVe() : maChuyenDangXem is int ma ? bus.DocVeTheoChuyenBay(ma) : new ArrayList();
+            locNangCao.GanLuaChon("TenHangVe", new QuanLyBUS().DocDSHangVe().Cast<HangVeDTO>().Select(v => v.TenHangVe));
+            phamVi.Text = tatCaVe ? "Tất cả vé" : maChuyenDangXem is int id ? $"Vé của chuyến #{id}" : "Chọn chuyến bay để xem vé";
+            ThucHienTimKiem();
         }
         catch (Exception ex)
         {
@@ -297,7 +324,7 @@ public sealed class QuanLyVeForm : Form
             if (locNangCao.Visible) ketQua = bus.LocDanhSach(ketQua, locNangCao.DocDieuKien());
             HienThiDanhSach(ketQua);
             thongBao.ForeColor = GiaoDien.MauChuPhu;
-            thongBao.Text = $"Tìm thấy {ketQua.Count} vé phù hợp.";
+            thongBao.Text = $"{phamVi.Text} · {ketQua.Count} vé phù hợp" + (ketQua.Count == 0 ? " · Chưa có vé trong phạm vi/bộ lọc này." : ".");
         }
         catch (ArgumentException loi)
         {

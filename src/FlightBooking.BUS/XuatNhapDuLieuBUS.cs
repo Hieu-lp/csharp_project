@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Globalization;
 using FlightBooking.DTO;
 using NPOI.HSSF.UserModel;
@@ -148,7 +148,9 @@ public static class XuatNhapDuLieuBUS
         GhiBang(so, ten, ["Mã", "Đối tượng", "Năm", "Q1", "Q2", "Q3", "Q4", "Tổng"], cacDong);
     }
 
-    public static List<string[]> DocExcel(string duongDan)
+    public static List<string[]> DocExcel(string duongDan) => DocExcel(duongDan, null);
+
+    private static List<string[]> DocExcel(string duongDan, List<int>? soDong)
     {
         KiemTraDuongDan(duongDan);
         using var tep = File.OpenRead(duongDan);
@@ -176,8 +178,7 @@ public static class XuatNhapDuLieuBUS
                     cacO[cot] = o is null ? "" : dinhDang.FormatCellValue(o).Trim();
                 coDuLieu |= cacO[cot].Length > 0;
             }
-            if (coDuLieu)
-                ketQua.Add(cacO);
+            if (coDuLieu) { ketQua.Add(cacO); soDong?.Add(viTri + 1); }
         }
         return ketQua;
     }
@@ -198,7 +199,8 @@ public static class XuatNhapDuLieuBUS
 
     public static List<KhachHangDTO> DocKhachHangTuExcel(string duongDan)
     {
-        List<string[]> cacDong = DocExcel(duongDan);
+        var soDong = new List<int>();
+        List<string[]> cacDong = DocExcel(duongDan, soDong);
         string[] tieuDe = { "Họ tên", "Điện thoại", "Email", "Ngày sinh", "Giới tính", "Số giấy tờ" };
         if (cacDong.Count == 0 || cacDong[0].Length != 6)
             throw new ArgumentException("Cần 6 cột: Họ tên, Điện thoại, Email, Ngày sinh, Giới tính, Số giấy tờ.");
@@ -213,16 +215,20 @@ public static class XuatNhapDuLieuBUS
         {
             var dong = cacDong[i];
             if (dong.Length > 6)
-                throw new ArgumentException("Thừa cột tại dòng " + (i + 1));
+                throw new ArgumentException("Thừa cột tại dòng " + soDong[i]);
             Array.Resize(ref dong, 6);
             if (!DateTime.TryParseExact(dong[3], ["dd/MM/yyyy", "dd/MM/yyyy HH:mm", "dd/MM/yyyy HH:mm:ss", "yyyy-MM-dd"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var ngaySinh))
-                throw new ArgumentException("Ngày sinh sai tại dòng " + (i + 1));
-            var khach = new KhachHangDTO { HoTen = dong[0] ?? "", DienThoai = dong[1] ?? "", Email = dong[2] ?? "", NgaySinh = ngaySinh.Date, GioiTinh = dong[4] ?? "", SoGiayTo = string.IsNullOrWhiteSpace(dong[5]) ? null : dong[5] };
+                throw new ArgumentException("Ngày sinh sai tại dòng " + soDong[i] + ", cột 4 (Ngày sinh)");
+            var khach = new KhachHangDTO { DongNguonExcel = soDong[i], HoTen = dong[0] ?? "", DienThoai = dong[1] ?? "", Email = dong[2] ?? "", NgaySinh = ngaySinh.Date, GioiTinh = dong[4] ?? "", SoGiayTo = string.IsNullOrWhiteSpace(dong[5]) ? null : dong[5] };
             string? loi = KhachHangBUS.KiemTraKhachHang(khach);
             if (loi is not null)
-                throw new ArgumentException($"Dòng {i + 1}: {loi}");
-            if (!dienThoai.Add(khach.DienThoai) || !email.Add(khach.Email) || (khach.SoGiayTo is not null && !giayTo.Add(khach.SoGiayTo)))
-                throw new ArgumentException("Dữ liệu trùng trong file tại dòng " + (i + 1));
+            {
+                int cot = loi.StartsWith("Họ tên") ? 1 : loi.StartsWith("Số điện thoại") ? 2 : loi.StartsWith("Email") ? 3 : loi.StartsWith("Ngày sinh") ? 4 : loi.StartsWith("Giới tính") ? 5 : 6;
+                throw new ArgumentException($"Dòng {soDong[i]}, cột {cot}: {loi}");
+            }
+            if (!dienThoai.Add(khach.DienThoai)) throw new ArgumentException($"Dòng {soDong[i]}, cột 2 (Điện thoại): trùng trong file.");
+            if (!email.Add(khach.Email)) throw new ArgumentException($"Dòng {soDong[i]}, cột 3 (Email): trùng trong file.");
+            if (khach.SoGiayTo is not null && !giayTo.Add(khach.SoGiayTo)) throw new ArgumentException($"Dòng {soDong[i]}, cột 6 (Giấy tờ): trùng trong file.");
             ketQua.Add(khach);
         }
         if (ketQua.Count == 0)
